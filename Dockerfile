@@ -6,6 +6,9 @@
 # ============================================
 FROM node:22-alpine AS builder
 
+# node-pty compiles native bindings during install.
+RUN apk add --no-cache python3 make g++
+
 # Install pnpm (pinned to match packageManager field)
 RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
 
