@@ -76,17 +76,12 @@ const CustomToolsPage = lazy(() =>
 const ExpensesPage = lazy(() =>
   import('./pages/ExpensesPage').then((m) => ({ default: m.ExpensesPage }))
 );
-const HabitsPage = lazy(() =>
-  import('./pages/HabitsPage').then((m) => ({ default: m.HabitsPage }))
-);
+const HabitsPage = lazy(() => import('./pages/HabitsPage').then((m) => ({ default: m.HabitsPage })));
 const PomodoroPage = lazy(() =>
   import('./pages/PomodoroPage').then((m) => ({ default: m.PomodoroPage }))
 );
 const ConfigCenterPage = lazy(() =>
   import('./pages/ConfigCenterPage').then((m) => ({ default: m.ConfigCenterPage }))
-);
-const ApiKeysPage = lazy(() =>
-  import('./pages/ApiKeysPage').then((m) => ({ default: m.ApiKeysPage }))
 );
 const ProvidersPage = lazy(() =>
   import('./pages/ProvidersPage').then((m) => ({ default: m.ProvidersPage }))
@@ -126,7 +121,9 @@ const WizardRouter = lazy(() =>
   import('./pages/wizards/WizardRouter').then((m) => ({ default: m.WizardRouter }))
 );
 const WorkflowToolSettingsPage = lazy(() =>
-  import('./pages/WorkflowToolSettingsPage').then((m) => ({ default: m.WorkflowToolSettingsPage }))
+  import('./pages/WorkflowToolSettingsPage').then((m) => ({
+    default: m.WorkflowToolSettingsPage,
+  }))
 );
 const SystemPage = lazy(() =>
   import('./pages/SystemPage').then((m) => ({ default: m.SystemPage }))
@@ -138,7 +135,9 @@ const CodingAgentsPage = lazy(() =>
   import('./pages/CodingAgentsPage').then((m) => ({ default: m.CodingAgentsPage }))
 );
 const CodingAgentSettingsPage = lazy(() =>
-  import('./pages/CodingAgentSettingsPage').then((m) => ({ default: m.CodingAgentSettingsPage }))
+  import('./pages/CodingAgentSettingsPage').then((m) => ({
+    default: m.CodingAgentSettingsPage,
+  }))
 );
 const CliToolsSettingsPage = lazy(() =>
   import('./pages/CliToolsSettingsPage').then((m) => ({ default: m.CliToolsSettingsPage }))
@@ -184,7 +183,9 @@ const MissionControlPage = lazy(() =>
   import('./pages/MissionControlPage').then((m) => ({ default: m.MissionControlPage }))
 );
 const AgentsObservabilityPage = lazy(() =>
-  import('./pages/AgentsObservabilityPage').then((m) => ({ default: m.AgentsObservabilityPage }))
+  import('./pages/AgentsObservabilityPage').then((m) => ({
+    default: m.AgentsObservabilityPage,
+  }))
 );
 const TunnelPage = lazy(() =>
   import('./pages/TunnelPage').then((m) => ({ default: m.TunnelPage }))
@@ -299,7 +300,10 @@ export function App() {
         <Route path="logs" element={page(<LogsPage />)} />
         <Route path="settings" element={page(<SettingsPage />)} />
         <Route path="settings/config-center" element={page(<ConfigCenterPage />)} />
-        <Route path="settings/api-keys" element={page(<ApiKeysPage />)} />
+        {/* API Keys page removed — credentials are server-managed via environment
+            variables (e.g. OPENROUTER_API_KEY on Render). Old URL redirects to
+            Providers, which shows server-side availability per provider. */}
+        <Route path="settings/api-keys" element={<Navigate to="/settings/providers" replace />} />
         <Route path="settings/providers" element={page(<ProvidersPage />)} />
         <Route path="settings/ai-models" element={page(<AIModelsPage />)} />
         <Route path="settings/coding-agents" element={page(<CodingAgentSettingsPage />)} />
