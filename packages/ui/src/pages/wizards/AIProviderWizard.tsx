@@ -1,14 +1,18 @@
 /**
  * AI Provider Setup Wizard
  *
- * Steps: Choose Provider → Enter API Key → Test Connection → Set Default → Complete
+ * Steps: Choose Provider → Test Connection → Set Default → Complete
+ *
+ * Credentials are SERVER-MANAGED (Render environment variables such as
+ * OPENROUTER_API_KEY). This wizard never collects an API key — it only
+ * lets the user pick a provider that the server already has credentials
+ * for, and choose a default model.
  */
 
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { WizardShell, type WizardStep } from '../../components/WizardShell';
 import {
-  WizardPasswordInput,
   WizardLoadingView,
   WizardSuccessView,
   WizardErrorView,
@@ -17,7 +21,7 @@ import {
 import { providersApi, settingsApi } from '../../api';
 import { silentCatch } from '../../utils/ignore-error';
 import type { ProviderInfo, ProviderConfig } from '../../types';
-import { Check, ExternalLink, Search } from '../../components/icons';
+import { Check, Search } from '../../components/icons';
 
 interface Props {
   onComplete: () => void;
@@ -26,7 +30,6 @@ interface Props {
 
 const STEPS: WizardStep[] = [
   { id: 'provider', label: 'Provider' },
-  { id: 'api-key', label: 'API Key' },
   { id: 'test', label: 'Test' },
   { id: 'default', label: 'Default' },
   { id: 'done', label: 'Complete' },
@@ -40,7 +43,6 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
   const [providers, setProviders] = useState<(ProviderInfo | ProviderConfig)[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
-  const [apiKey, setApiKey] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
@@ -85,42 +87,43 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
       case 0:
         return !!selectedProvider;
       case 1:
-        return apiKey.trim().length >= 8;
-      case 2:
         return testResult?.ok === true;
-      case 3:
+      case 2:
         return true;
       default:
         return false;
     }
-  }, [step, selectedProvider, apiKey, testResult]);
+  }, [step, selectedProvider, testResult]);
 
   const handleNext = async () => {
-    if (step === 1) {
+    // Step 0 → test the connection using the SERVER's credentials.
+    if (step === 0) {
       setIsProcessing(true);
       setTestResult(null);
       try {
-        await settingsApi.saveApiKey(selectedProvider!, apiKey.trim());
         const result = await providersApi.models(selectedProvider!);
         setTestResult({ ok: true, models: result.models });
         if (result.models.length > 0) {
           setSelectedModel(result.models[0]!.id);
         }
-        setStep(2);
+        setStep(1);
       } catch (err) {
         setTestResult({
           ok: false,
           models: [],
-          error: err instanceof Error ? err.message : 'Connection failed',
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Connection failed. Check that the server has credentials for this provider.',
         });
-        setStep(2);
+        setStep(1);
       } finally {
         setIsProcessing(false);
       }
       return;
     }
 
-    if (step === 3) {
+    if (step === 2) {
       if (setAsDefault && selectedProvider) {
         setIsProcessing(true);
         try {
@@ -134,7 +137,7 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
           setIsProcessing(false);
         }
       }
-      setStep(4);
+      setStep(3);
       return;
     }
 
@@ -151,7 +154,7 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
       currentStep={step}
       canGoNext={canGoNext}
       isProcessing={isProcessing}
-      isLastStep={step === 4}
+      isLastStep={step === 3}
       onNext={handleNext}
       onBack={() => setStep(Math.max(0, step - 1))}
       onCancel={onCancel}
@@ -165,7 +168,9 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
             Choose a Provider
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted mb-4">
-            Select the AI provider you want to connect. You can add more later.
+            Select the AI provider you want to use. Credentials are managed securely on the server —
+            nothing to paste here. Providers marked <strong>Ready</strong> already have server
+            credentials configured.
           </p>
 
           {providers.length > 6 && (
@@ -198,14 +203,16 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
                     <span className="font-medium text-text-primary dark:text-dark-text-primary">
                       {p.name}
                     </span>
-                    {isConfigured && (
+                    {isConfigured ? (
                       <span className="text-xs text-success flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Configured
+                        <Check className="w-3 h-3" /> Ready
                       </span>
+                    ) : (
+                      <span className="text-xs text-text-muted">No server credentials</span>
                     )}
                   </div>
                   <span className="text-xs text-text-muted dark:text-dark-text-muted mt-1 block font-mono">
-                    {p.apiKeyEnv}
+                    {p.name}
                   </span>
                 </button>
               );
@@ -219,51 +226,8 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
         </div>
       )}
 
-      {/* Step 1: Enter API Key */}
-      {step === 1 && selected && (
-        <div>
-          <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary mb-1">
-            Enter API Key
-          </h2>
-          <p className="text-sm text-text-muted dark:text-dark-text-muted mb-6">
-            Paste your <strong>{selected.name}</strong> API key below. It is stored encrypted on
-            your machine.
-          </p>
-
-          <label className="block text-sm font-medium text-text-primary dark:text-dark-text-primary mb-2">
-            API Key
-          </label>
-          <WizardPasswordInput
-            value={apiKey}
-            onChange={setApiKey}
-            placeholder={
-              'apiKeyPlaceholder' in selected ? (selected.apiKeyPlaceholder ?? 'sk-...') : 'sk-...'
-            }
-            autoFocus
-            onEnter={() => canGoNext && handleNext()}
-          />
-
-          <div className="flex items-center justify-between mt-3">
-            {selected.docsUrl && (
-              <a
-                href={selected.docsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-              >
-                Get your API key
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
-            <span className="text-[11px] text-text-muted">
-              {apiKey.length > 0 && `${apiKey.length} chars`}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Step 2: Test Connection */}
-      {step === 2 && (
+      {/* Step 1: Test Connection */}
+      {step === 1 && (
         <>
           {!testResult && <WizardLoadingView label="Testing connection..." />}
           {testResult?.ok && (
@@ -282,7 +246,7 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
               title="Connection Failed"
               message={testResult.error}
               onRetry={() => {
-                setStep(1);
+                setStep(0);
                 setTestResult(null);
               }}
             />
@@ -290,8 +254,8 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
         </>
       )}
 
-      {/* Step 3: Set Default */}
-      {step === 3 && (
+      {/* Step 2: Set Default */}
+      {step === 2 && (
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary mb-1">
             Set as Default
@@ -341,14 +305,14 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
         </div>
       )}
 
-      {/* Step 4: Complete */}
-      {step === 4 && (
+      {/* Step 3: Complete */}
+      {step === 3 && (
         <div className="text-center py-8">
           <div className="w-16 h-16 mx-auto rounded-full bg-success/10 flex items-center justify-center mb-4">
             <Check className="w-8 h-8 text-success" />
           </div>
           <h2 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary mb-2">
-            Provider Configured!
+            Provider Selected!
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted mb-6 max-w-md mx-auto">
             <strong>{selected?.name}</strong> is ready to use
@@ -363,7 +327,7 @@ export function AIProviderWizard({ onComplete, onCancel }: Props) {
             </button>
             <button
               onClick={() => navigate('/settings/providers')}
-              className="px-4 py-2 text-sm rounded-lg border border-border dark:border-dark-border hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary transition-colors"
+              className="px-4 py-2 text-sm rounded-lg border border-border dark:border-dark-border hover:bg-bg-tertiary dark:hover:bg-bg-tertiary transition-colors"
             >
               Provider Settings
             </button>
