@@ -1,4 +1,4 @@
-# OwnPilot
+# Grok 2.0
 
 > Privacy-first personal AI assistant platform with Claw autonomous agents, soul agents, crews, AI agent creator, tool orchestration, multi-provider support, MCP integration, voice pipeline, browser automation, IoT edge device control, and Telegram + WhatsApp connectivity.
 >

@@ -1,14 +1,14 @@
 {
-  "name": "ownpilot-monorepo",
+  "name": "grok-2.0",
   "version": "0.8.3",
   "private": true,
-  "description": "OwnPilot - Privacy-first personal AI assistant platform",
+  "description": "Grok 2.0 — mobile-first AI assistant",
   "type": "module",
   "repository": {
     "type": "git",
     "url": "https://github.com/ownpilot/ownpilot.git"
   },
-  "author": "OwnPilot",
+  "author": "Grok 2.0",
   "license": "MIT",
   "scripts": {
     "build": "turbo build",

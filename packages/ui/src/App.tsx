@@ -82,28 +82,6 @@ const HabitsPage = lazy(() =>
 const PomodoroPage = lazy(() =>
   import('./pages/PomodoroPage').then((m) => ({ default: m.PomodoroPage }))
 );
-const ConfigCenterPage = lazy(() =>
-  import('./pages/ConfigCenterPage').then((m) => ({ default: m.ConfigCenterPage }))
-);
-const ApiKeysPage = lazy(() =>
-  import('./pages/ApiKeysPage').then((m) => ({ default: m.ApiKeysPage }))
-);
-const ProvidersPage = lazy(() =>
-  import('./pages/ProvidersPage').then((m) => ({ default: m.ProvidersPage }))
-);
-const AIModelsPage = lazy(() =>
-  import('./pages/AIModelsPage').then((m) => ({ default: m.AIModelsPage }))
-);
-const ModelRoutingPage = lazy(() =>
-  import('./pages/ModelRoutingPage').then((m) => ({ default: m.ModelRoutingPage }))
-);
-const McpServersPage = lazy(() =>
-  import('./pages/McpServersPage').then((m) => ({ default: m.McpServersPage }))
-);
-const ConnectedAppsPage = lazy(() =>
-  import('./pages/ConnectedAppsPage').then((m) => ({ default: m.ConnectedAppsPage }))
-);
-
 const ChannelsPage = lazy(() =>
   import('./pages/ChannelsPage').then((m) => ({ default: m.ChannelsPage }))
 );
@@ -116,32 +94,14 @@ const WorkflowEditorPage = lazy(() =>
 const WorkflowLogViewerPage = lazy(() =>
   import('./pages/WorkflowLogViewerPage').then((m) => ({ default: m.WorkflowLogViewerPage }))
 );
-const ToolGroupsPage = lazy(() =>
-  import('./pages/ToolGroupsPage').then((m) => ({ default: m.ToolGroupsPage }))
-);
 const WizardsPage = lazy(() =>
   import('./pages/WizardsPage').then((m) => ({ default: m.WizardsPage }))
 );
 const WizardRouter = lazy(() =>
   import('./pages/wizards/WizardRouter').then((m) => ({ default: m.WizardRouter }))
 );
-const WorkflowToolSettingsPage = lazy(() =>
-  import('./pages/WorkflowToolSettingsPage').then((m) => ({ default: m.WorkflowToolSettingsPage }))
-);
-const SystemPage = lazy(() =>
-  import('./pages/SystemPage').then((m) => ({ default: m.SystemPage }))
-);
-const LayoutConfigPage = lazy(() =>
-  import('./pages/LayoutConfigPage').then((m) => ({ default: m.LayoutConfigPage }))
-);
 const CodingAgentsPage = lazy(() =>
   import('./pages/CodingAgentsPage').then((m) => ({ default: m.CodingAgentsPage }))
-);
-const CodingAgentSettingsPage = lazy(() =>
-  import('./pages/CodingAgentSettingsPage').then((m) => ({ default: m.CodingAgentSettingsPage }))
-);
-const CliToolsSettingsPage = lazy(() =>
-  import('./pages/CliToolsSettingsPage').then((m) => ({ default: m.CliToolsSettingsPage }))
 );
 const ApprovalsPage = lazy(() =>
   import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage }))
@@ -294,25 +254,25 @@ export function App() {
         <Route path="skills" element={page(<SkillsHubPage />)} />
         <Route path="skills/:id/edit" element={page(<SkillEditorPage />)} />
         <Route path="workspaces" element={page(<WorkspacesPage />)} />
-        <Route path="models" element={<Navigate to="/settings/ai-models" replace />} />
+        <Route path="models" element={<Navigate to="/" replace />} />
         <Route path="costs" element={page(<CostsPage />)} />
         <Route path="logs" element={page(<LogsPage />)} />
         <Route path="settings" element={page(<SettingsPage />)} />
-        <Route path="settings/config-center" element={page(<ConfigCenterPage />)} />
-        <Route path="settings/api-keys" element={page(<ApiKeysPage />)} />
-        <Route path="settings/providers" element={page(<ProvidersPage />)} />
-        <Route path="settings/ai-models" element={page(<AIModelsPage />)} />
-        <Route path="settings/coding-agents" element={page(<CodingAgentSettingsPage />)} />
-        <Route path="settings/cli-tools" element={page(<CliToolsSettingsPage />)} />
-        <Route path="settings/model-routing" element={page(<ModelRoutingPage />)} />
-        <Route path="settings/mcp-servers" element={page(<McpServersPage />)} />
-        <Route path="settings/connected-apps" element={page(<ConnectedAppsPage />)} />
-        <Route path="settings/tool-groups" element={page(<ToolGroupsPage />)} />
-        <Route path="settings/workflow-tools" element={page(<WorkflowToolSettingsPage />)} />
+        <Route path="settings/config-center" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/api-keys" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/providers" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/ai-models" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/coding-agents" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/cli-tools" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/model-routing" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/mcp-servers" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/connected-apps" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/tool-groups" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/workflow-tools" element={<Navigate to="/settings" replace />} />
         <Route path="settings/security" element={page(<SecurityPage />)} />
         <Route path="settings/security-scanner" element={page(<SecurityDashboardPage />)} />
-        <Route path="settings/system" element={page(<SystemPage />)} />
-        <Route path="settings/layout" element={page(<LayoutConfigPage />)} />
+        <Route path="settings/system" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/layout" element={<Navigate to="/settings" replace />} />
         <Route path="about" element={page(<AboutPage />)} />
         <Route path="tunnel" element={page(<TunnelPage />)} />
         <Route path="profile" element={page(<ProfilePage />)} />

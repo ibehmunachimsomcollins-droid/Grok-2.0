@@ -1,24 +1,9 @@
 /**
- * Shared navigation item constants — Grok redesign.
- *
- * Stripped down to a simple mobile-first agent chat experience:
- * New Chat / Chat History / Agents / Settings.
- * Extra OwnPilot platform pages remain reachable by URL but are no longer
- * in the primary nav.
+ * Grok 2.0 navigation — focused assistant experience.
+ * Platform administration pages are intentionally excluded from the user UI.
  */
 import type React from 'react';
-import {
-  MessageSquare,
-  History,
-  Bot,
-  Settings,
-  UserCircle,
-  Cpu,
-  Server,
-  Info,
-  Sparkles,
-  Lock,
-} from '../components/icons';
+import { MessageSquare, History, Settings, UserCircle, Info } from '../components/icons';
 
 export interface NavItem {
   to: string;
@@ -32,46 +17,34 @@ export interface NavGroup {
   icon: React.ComponentType<{ className?: string }>;
   items: NavItem[];
   defaultOpen?: boolean;
-  /** Optional badge text (e.g. "Beta") shown next to group label */
   badge?: string;
 }
 
-// Main navigation items — Grokbot style (simple)
 export const mainItems: NavItem[] = [
   { to: '/', icon: MessageSquare, label: 'New Chat' },
   { to: '/history', icon: History, label: 'Chat History' },
-  { to: '/agents', icon: Bot, label: 'Agents' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
 ];
 
-// Grouped navigation — only essentials for the Grok redesign
-// Credentials are server-managed (OPENAI_API_KEY etc on Render).
 export const navGroups: NavGroup[] = [
   {
     id: 'settings',
     label: 'Settings',
     icon: Settings,
-    items: [
-      { to: '/settings/providers', icon: Server, label: 'Providers' },
-      { to: '/settings/ai-models', icon: Cpu, label: 'AI Models' },
-      { to: '/settings/model-routing', icon: Sparkles, label: 'Model Routing' },
-      { to: '/settings/security', icon: Lock, label: 'Auth & Password' },
-    ],
+    items: [{ to: '/settings', icon: Settings, label: 'Settings' }],
   },
 ];
 
-// Bottom navigation items
 export const bottomItems: NavItem[] = [
-  { to: '/about', icon: Info, label: 'About' },
+  { to: '/about', icon: Info, label: 'About Grok 2.0' },
   { to: '/profile', icon: UserCircle, label: 'Profile' },
 ];
 
-/** Flat array of every nav item for use in CustomizePage grid. */
 export const ALL_NAV_ITEMS: NavItem[] = [
   ...mainItems,
-  ...navGroups.flatMap((g) => g.items),
+  ...navGroups.flatMap((group) => group.items),
   ...bottomItems,
 ];
 
-/** Lookup map: route path → NavItem (shared by Sidebar, HeaderItemsBar, etc.) */
-export const NAV_ITEM_MAP = new Map<string, NavItem>(ALL_NAV_ITEMS.map((item) => [item.to, item]));
+export const NAV_ITEM_MAP = new Map<string, NavItem>(
+  ALL_NAV_ITEMS.map((item) => [item.to, item])
+);
