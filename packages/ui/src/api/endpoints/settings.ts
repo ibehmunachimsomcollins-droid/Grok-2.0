@@ -91,9 +91,13 @@ export const settingsApi = {
     apiClient.get<{ providers: Array<{ id: string; name: string; apiKeyEnv: string }> }>(
       '/providers'
     ),
+  // Retained for backward compatibility with existing API consumers; the UI no longer exposes key entry.
+  saveApiKey: (provider: string, apiKey: string) =>
+    apiClient.post<void>('/settings/api-keys', { provider, apiKey }),
   setDefaultProvider: (provider: string) =>
     apiClient.post<void>('/settings/default-provider', { provider }),
   setDefaultModel: (model: string) => apiClient.post<void>('/settings/default-model', { model }),
+  deleteApiKey: (provider: string) => apiClient.delete<void>(`/settings/api-keys/${provider}`),
   getToolGroups: () =>
     apiClient.get<{ groups: ToolGroupInfo[]; enabledGroupIds: string[] }>('/settings/tool-groups'),
   saveToolGroups: (enabledGroupIds: string[]) =>
