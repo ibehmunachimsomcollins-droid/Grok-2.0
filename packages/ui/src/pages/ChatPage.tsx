@@ -4,15 +4,9 @@ import { ChatInput, type ChatInputHandle } from '../components/ChatInput';
 import { MessageList } from '../components/MessageList';
 import { SuggestionChips } from '../components/SuggestionChips';
 import { MemoryCards } from '../components/MemoryCards';
-import { ContextBar } from '../components/ContextBar';
-import { ContextDetailModal } from '../components/ContextDetailModal';
 import { useChatStore } from '../hooks/useChatStore';
-import { ExecutionSecurityPanel } from '../components/ExecutionSecurityPanel';
-import { ToolCallLimitPanel } from '../components/ToolCallLimitPanel';
-import { ThinkingToggle } from '../components/ThinkingToggle';
 import { ChatStarterPrompts } from '../components/ChatStarterPrompts';
 import { useGateway } from '../hooks/useWebSocket';
-import { ChatTimeline } from '../components/ChatTimeline';
 import { StreamingResponseArea } from '../components/StreamingResponseArea';
 import { ChannelMessageList } from '../components/ChannelMessageList';
 import type { Conversation, ChannelInfo } from '../api';
@@ -24,9 +18,9 @@ const ExecutionApprovalDialog = lazy(() =>
   }))
 );
 import { Bot, Telegram, WhatsApp, MessageSquare } from '../components/icons';
-import { modelsApi, providersApi, settingsApi, agentsApi, chatApi } from '../api';
+import { modelsApi, settingsApi, agentsApi, chatApi } from '../api';
 import { ignoreError } from '../utils/ignore-error';
-import type { ModelInfo, AgentDetail } from '../types';
+import type { AgentDetail } from '../types';
 
 export function ChatPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -47,14 +41,6 @@ export function ChatPage() {
     extractedMemories,
     pendingApproval,
     sessionId,
-    sessionInfo,
-    autoCompactPrompt,
-    isCompacting,
-    compactSession,
-    dismissAutoCompactPrompt,
-    disableAutoCompactPrompt,
-    lastCompactionSummary,
-    clearLastCompactionSummary,
     sendMessage,
     retryLastMessage,
     loadConversation,
@@ -65,22 +51,13 @@ export function ChatPage() {
     resolveApproval,
     isThinking,
     thinkingContent,
-    activeSessionId,
-    sessionTabs,
     createSession,
     switchSession,
-    closeSession,
   } = useChatStore();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<ChatInputHandle>(null);
-  const [models, setModels] = useState<ModelInfo[]>([]);
-  const [, setConfiguredProviders] = useState<string[]>([]);
-  const [providerNames, setProviderNames] = useState<Record<string, string>>({});
-  const [, setIsLoadingModels] = useState(true);
   const [currentAgent, setCurrentAgent] = useState<AgentDetail | null>(null);
-  const [showContextDetail, setShowContextDetail] = useState(false);
-  const [timelineMode, setTimelineMode] = useState(false);
 
   // Channel mode state
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);
@@ -145,68 +122,15 @@ export function ChatPage() {
     });
   }, [isChannelMode, channelInfo, subscribe]);
 
-  // Fetch data on mount (only if provider not set - preserves state on navigation)
+  // The model is selected by server configuration; the client never exposes a picker.
   useEffect(() => {
-    if (!provider) {
-      fetchData();
-    } else {
-      // Provider already set, just load models list for dropdown
-      fetchModelsOnly();
-    }
+    if (!provider) fetchData();
   }, []);
-
-  // Fetch only models list (for dropdown) without changing provider/model
-  const fetchModelsOnly = async () => {
-    try {
-      const [modelsData, providersData] = await Promise.all([
-        modelsApi.list(),
-        providersApi.list(),
-      ]);
-
-      const namesMap: Record<string, string> = {};
-      for (const p of providersData.providers) {
-        namesMap[p.id] = p.name;
-      }
-      setProviderNames(namesMap);
-      // Persist for useChatStore bridge detection (provider ID → name lookup)
-      try {
-        localStorage.setItem('ownpilot-provider-names', JSON.stringify(namesMap));
-      } catch {
-        /* ignore */
-      }
-      setModels(modelsData.models);
-      setConfiguredProviders(modelsData.configuredProviders);
-    } catch {
-      // API client handles error reporting
-    } finally {
-      setIsLoadingModels(false);
-    }
-  };
 
   const fetchData = async () => {
     try {
       // Fetch models, providers, and settings in parallel
-      const [modelsData, providersData, settingsData] = await Promise.all([
-        modelsApi.list(),
-        providersApi.list(),
-        settingsApi.get(),
-      ]);
-
-      // Build provider names lookup
-      const namesMap: Record<string, string> = {};
-      for (const p of providersData.providers) {
-        namesMap[p.id] = p.name;
-      }
-      setProviderNames(namesMap);
-      // Persist for useChatStore bridge detection (provider ID → name lookup)
-      try {
-        localStorage.setItem('ownpilot-provider-names', JSON.stringify(namesMap));
-      } catch {
-        /* ignore */
-      }
-
-      setModels(modelsData.models);
-      setConfiguredProviders(modelsData.configuredProviders);
+      const [modelsData, settingsData] = await Promise.all([modelsApi.list(), settingsApi.get()]);
 
       // Check URL params for agent/provider/model
       const agentId = searchParams.get('agent');
@@ -295,8 +219,6 @@ export function ChatPage() {
       }
     } catch {
       // API client handles error reporting
-    } finally {
-      setIsLoadingModels(false);
     }
   };
 
@@ -437,37 +359,6 @@ export function ChatPage() {
     [activeConv]
   );
 
-  const handleCompactContext = async () => {
-    const res = await compactSession();
-    if (!res.compacted) {
-      // Map server reasons to human-friendly messages so the modal can show
-      // why the compaction did nothing instead of a generic "Failed".
-      const reasonText: Record<string, string> = {
-        too_few_messages: 'Need a few more messages before compacting is worthwhile.',
-        no_api_key:
-          'This provider has no API key configured on the server. Ask your server operator to set the provider API key environment variable.',
-        summary_failed:
-          'The summarization model returned an error. Try again in a moment, or pick a different model.',
-        no_agent: 'No active chat session yet — send a message first.',
-        concurrent_modification:
-          'A reply came in while compacting. Try again now that the message has finished.',
-        exception: 'Something went wrong while compacting. Check the server logs.',
-      };
-      const message = res.reason
-        ? (reasonText[res.reason] ?? `Could not compact: ${res.reason}`)
-        : 'Could not compact this conversation.';
-      throw new Error(message);
-    }
-  };
-
-  const handleAcceptAutoCompact = async () => {
-    try {
-      await compactSession();
-    } catch {
-      /* swallow — the bar reflects whatever the server returned */
-    }
-  };
-
   // Extract agent display name (remove emoji if present)
   const agentDisplayName =
     currentAgent?.name?.match(/^(\p{Emoji})\s*(.+)$/u)?.[2] ?? currentAgent?.name;
@@ -524,120 +415,6 @@ export function ChatPage() {
             + New chat
           </button>
         </header>
-
-        {/* Session tabs — visible when multiple sessions are open */}
-        {sessionTabs.length > 0 && (
-          <div className="flex items-center gap-1 px-3 py-1.5 border-b border-border dark:border-dark-border bg-bg-secondary/50 dark:bg-dark-bg-secondary/50 overflow-x-auto">
-            {sessionTabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => switchSession(tab.id)}
-                className={`group flex items-center gap-1.5 px-3 py-1 rounded-md text-xs transition-colors whitespace-nowrap ${
-                  tab.id === activeSessionId
-                    ? 'bg-primary/10 text-primary font-medium'
-                    : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
-                }`}
-              >
-                <span className="max-w-[140px] truncate">{tab.title}</span>
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    closeSession(tab.id);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.stopPropagation();
-                      closeSession(tab.id);
-                    }
-                  }}
-                  className="opacity-0 group-hover:opacity-100 ml-0.5 hover:text-red-500 transition-opacity"
-                >
-                  ×
-                </span>
-              </button>
-            ))}
-            <button
-              onClick={handleNewChat}
-              className="px-2 py-1 text-xs text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary rounded-md transition-colors"
-              title="New session"
-            >
-              +
-            </button>
-          </div>
-        )}
-
-        {/* Session context bar — visible only in web mode */}
-        {!isChannelMode && (
-          <ContextBar
-            sessionInfo={sessionInfo}
-            defaultMaxTokens={
-              models.find((m) => m.id === model && m.provider === provider)?.contextWindow
-            }
-            isCompacting={isCompacting}
-            onNewSession={handleNewChat}
-            onShowDetail={() => setShowContextDetail(true)}
-          />
-        )}
-
-        {/* Auto-compact suggestion — appears once when context crosses 85% */}
-        {!isChannelMode && autoCompactPrompt && (
-          <div className="flex items-center gap-3 px-4 py-2 bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800/40 text-xs">
-            <span className="text-yellow-800 dark:text-yellow-200 font-medium">
-              Context {autoCompactPrompt.fillPercent}% full
-            </span>
-            <span className="text-yellow-700 dark:text-yellow-300/80 truncate">
-              Compact older messages into a summary to free up room without losing the thread?
-            </span>
-            <div className="ml-auto flex items-center gap-2 shrink-0">
-              <button
-                onClick={handleAcceptAutoCompact}
-                disabled={isCompacting}
-                className="px-2.5 py-1 rounded-md bg-yellow-600 text-white text-xs hover:bg-yellow-700 disabled:opacity-50"
-              >
-                {isCompacting ? 'Compacting…' : 'Compact now'}
-              </button>
-              <button
-                onClick={dismissAutoCompactPrompt}
-                className="px-2 py-1 rounded-md text-yellow-800 dark:text-yellow-200 hover:bg-yellow-100 dark:hover:bg-yellow-900/40"
-              >
-                Not now
-              </button>
-              <button
-                onClick={disableAutoCompactPrompt}
-                className="px-2 py-1 rounded-md text-yellow-700/80 dark:text-yellow-300/70 hover:bg-yellow-100 dark:hover:bg-yellow-900/40"
-                title="Stop showing this banner. You can still compact manually from the context bar."
-              >
-                Don't ask again
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Context detail modal */}
-        {!isChannelMode && showContextDetail && (
-          <ContextDetailModal
-            sessionInfo={
-              sessionInfo ?? {
-                sessionId: '',
-                messageCount: 0,
-                estimatedTokens: 0,
-                maxContextTokens:
-                  models.find((m) => m.id === model && m.provider === provider)?.contextWindow ??
-                  128_000,
-                contextFillPercent: 0,
-              }
-            }
-            provider={provider}
-            model={model}
-            onClose={() => setShowContextDetail(false)}
-            onCompact={handleCompactContext}
-            onClear={handleNewChat}
-            lastCompactionSummary={lastCompactionSummary}
-            onDismissSummary={clearLastCompactionSummary}
-          />
-        )}
 
         {/* Channel mode message list */}
         {isChannelMode && <ChannelMessageList messages={channelMessages} ref={messagesEndRef} />}
@@ -718,20 +495,13 @@ export function ChatPage() {
 
         {/* Error display (web mode only) */}
         {!isChannelMode && error && (
-          <div className="mx-6 mb-4 px-4 py-2 bg-error/10 border border-error/20 rounded-lg text-error text-sm">
+          <div className="mx-4 sm:mx-6 mb-4 px-4 py-2 bg-error/10 border border-error/20 rounded-lg text-error text-sm">
             {error}
           </div>
         )}
 
         {/* Input */}
-        <div className="px-6 py-4 border-t border-border dark:border-dark-border">
-          {!isChannelMode && (
-            <>
-              <ExecutionSecurityPanel />
-              <ToolCallLimitPanel />
-              <ThinkingToggle />
-            </>
-          )}
+        <div className="px-4 py-4 sm:px-6 border-t border-white/10 bg-[#151518]">
           <ChatInput
             ref={chatInputRef}
             onSend={isChannelMode ? handleSendChannelMessage : sendMessage}
