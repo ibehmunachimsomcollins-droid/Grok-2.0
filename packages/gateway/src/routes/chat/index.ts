@@ -267,13 +267,22 @@ chatRoutes.post('/', async (c) => {
     }
   }
 
-  // Resolve provider and model: explicit request body > per-process routing > global default
+  // Public Grok 2.0 deployment: server-side routing always wins over any
+  // stale provider/model values left in a browser's localStorage.
+  const deploymentProvider = process.env.GROK_LLM_PROVIDER?.trim();
+  const deploymentModel = process.env.GROK_LLM_MODEL?.trim();
+
+  // Resolve provider and model: deployment pin > explicit request > process routing.
   let provider: string;
   let model: string;
   let requestedModel: string | null;
   let routingFallback: { provider: string; model: string } | undefined;
 
-  if (body.provider || body.model) {
+  if (deploymentProvider && deploymentModel) {
+    provider = deploymentProvider;
+    requestedModel = deploymentModel;
+    model = deploymentModel;
+  } else if (body.provider || body.model) {
     // User explicitly selected provider/model — honor it directly
     provider = body.provider ?? 'openai';
     requestedModel = body.model ?? (await getDefaultModel(provider));
