@@ -1,4 +1,4 @@
-# OwnPilot Dockerfile
+# Grok 2.0 Dockerfile
 # Multi-stage build for optimal image size
 
 # ============================================
@@ -55,7 +55,9 @@ COPY packages/cli/package.json ./packages/cli/
 COPY packages/ui/package.json ./packages/ui/
 
 # Install production dependencies only
-RUN pnpm install --no-frozen-lockfile --prod
+RUN apk add --no-cache --virtual .build-deps python3 make g++ \
+    && pnpm install --no-frozen-lockfile --prod \
+    && apk del .build-deps
 
 # Copy built files from builder
 COPY --from=builder /app/packages/core/dist ./packages/core/dist
@@ -68,10 +70,10 @@ COPY --from=builder /app/packages/cli/dist ./packages/cli/dist
 COPY --from=builder /app/packages/ui/dist ./packages/ui/dist
 
 # Create non-root user
-RUN addgroup -g 1001 -S ownpilot && adduser -S ownpilot -u 1001 -G ownpilot
+RUN addgroup -g 1001 -S grok && adduser -S grok -u 1001 -G grok
 
 # Create data directory with proper ownership
-RUN mkdir -p /app/data && chown -R ownpilot:ownpilot /app/data
+RUN mkdir -p /app/data && chown -R grok:grok /app/data
 
 # Set environment variables
 ENV NODE_ENV=production
@@ -80,7 +82,7 @@ ENV HOST=0.0.0.0
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 # Switch to non-root user
-USER ownpilot
+USER grok
 
 # Expose port
 EXPOSE 8080
@@ -90,8 +92,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/health || exit 1
 
 # OCI labels for GHCR
-LABEL org.opencontainers.image.source="https://github.com/ownpilot/ownpilot"
-LABEL org.opencontainers.image.description="OwnPilot — Privacy-first personal AI assistant"
+LABEL org.opencontainers.image.source="https://github.com/ibehmunachimsomcollins-droid/Grok-2.0"
+LABEL org.opencontainers.image.description="Grok 2.0 — Mobile-first AI assistant"
 LABEL org.opencontainers.image.licenses="MIT"
 
 # Start the application
