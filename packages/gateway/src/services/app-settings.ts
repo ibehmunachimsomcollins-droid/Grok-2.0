@@ -86,11 +86,19 @@ export async function getApiKey(provider: string): Promise<string | undefined> {
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
   const configured = new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
-  for (const entry of getAvailableProviders()) {
-    // Provider catalogs expose descriptors; tolerate string IDs for older
-    // adapters and test doubles.
-    const provider = typeof entry === 'string' ? entry : entry.id;
-    if (provider && getEnvironmentApiKey(provider)) configured.add(provider);
+  for (const entry of getAvailableProviders() as unknown[]) {
+    // The core catalog currently returns string IDs. Keep this tolerant of
+    // descriptor-shaped adapters and test doubles without weakening the
+    // catalog's public TypeScript type.
+    const provider =
+      typeof entry === 'string'
+        ? entry
+        : entry && typeof entry === 'object' && 'id' in entry
+          ? (entry as { id?: unknown }).id
+          : undefined;
+    if (typeof provider === 'string' && provider && getEnvironmentApiKey(provider)) {
+      configured.add(provider);
+    }
   }
   return configured;
 }
