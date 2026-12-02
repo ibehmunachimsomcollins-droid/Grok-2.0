@@ -115,7 +115,9 @@ export function Sidebar({
   // Config-driven section order: sections in array are shown, sorted by order
   const sidebarSections = layoutConfig.sidebar.sections;
   const visibleSections = useMemo(
-    () => [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)].sort((a, b) => a.order - b.order),
+    () => [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)]
+      .filter((section) => ['/', '/history', 'recents'].includes(section.id))
+      .sort((a, b) => a.order - b.order),
     [sidebarSections]
   );
 
@@ -171,6 +173,19 @@ export function Sidebar({
           : `${desktopWidthClass} border-r border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary flex flex-col`
       }
     >
+      <div className="flex items-center gap-3 px-5 py-5 border-b border-border dark:border-dark-border">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-zinc-500 to-zinc-950 shadow-lg">
+          <svg viewBox="0 0 40 40" className="h-7 w-7" fill="none" aria-hidden="true">
+            <circle cx="20" cy="20" r="9" stroke="#f4f4f5" strokeWidth="2.2"/>
+            <ellipse cx="20" cy="20" rx="18" ry="6.5" transform="rotate(-28 20 20)" stroke="#d4d4d8" strokeWidth="2"/>
+          </svg>
+        </div>
+        <div>
+          <div className="text-base font-semibold tracking-wide text-text-primary dark:text-dark-text-primary">Grok 2.0</div>
+          <div className="text-xs text-text-muted dark:text-dark-text-muted">AI Assistant</div>
+        </div>
+      </div>
+
       {/* Mobile close button */}
       {isMobile && (
         <div className="p-3 border-b border-border dark:border-dark-border flex items-center justify-end">
