@@ -137,20 +137,21 @@ export function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingContent, progressEvents, suggestions, extractedMemories, channelMessages]);
 
-  const handleNewChat = () => {
-    // Create a new session — saves current conversation to session map
+  const handleNewChat = useCallback(() => {
     createSession();
     setSearchParams({});
-    // Reset channel mode
     setIsChannelMode(false);
     setActiveConv(null);
     setChannelInfo(null);
     setChannelMessages([]);
-    // Clear any server-side context tied to the previous conversation.
     ignoreError(chatApi.resetContext('', ''), 'chatpage:resetContext');
-    // Auto-focus chat input so user can start typing immediately
     chatInputRef.current?.focus();
-  };
+  }, [createSession, setSearchParams]);
+
+  useEffect(() => {
+    window.addEventListener('grok:new-chat', handleNewChat);
+    return () => window.removeEventListener('grok:new-chat', handleNewChat);
+  }, [handleNewChat]);
 
   const handleLoadConversation = async (id: string) => {
     try {
