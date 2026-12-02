@@ -21,7 +21,7 @@ import {
 import { providersApi, settingsApi } from '../../api';
 import { silentCatch } from '../../utils/ignore-error';
 import type { ProviderInfo, ProviderConfig } from '../../types';
-import { Check, ExternalLink, Search, Settings } from '../../components/icons';
+import { Check, Search, Settings } from '../../components/icons';
 
 interface Props {
   onComplete: () => void;
