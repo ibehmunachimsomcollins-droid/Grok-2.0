@@ -6,6 +6,11 @@
  *
  * In production (NODE_ENV=production), insecure defaults cause immediate exit.
  * In development, warnings are logged but boot continues.
+ *
+ * Personal single-user deploys (e.g. Grok on Render) may set:
+ *   AUTH_TYPE=none
+ *   ALLOW_OPEN_ACCESS=true
+ * so the web UI works without a gateway API key.
  */
 
 import { getLog } from '../services/log.js';
@@ -32,6 +37,8 @@ const REQUIRED_NON_DEFAULT: Array<{
   key: keyof typeof INSECURE_DEFAULTS;
   envKey: string;
   description: string;
+  /** Skip this check when DATABASE_URL is set (e.g. Supabase session pooler) */
+  skipWhenDatabaseUrl?: boolean;
 }> = [
   {
     key: 'MEMORY_SALT',
@@ -48,6 +55,7 @@ const REQUIRED_NON_DEFAULT: Array<{
     envKey: 'POSTGRES_PASSWORD',
     description:
       'Postgres password — the shipped docker-compose default must be changed before production',
+    skipWhenDatabaseUrl: true,
   },
 ];
 
@@ -98,9 +106,13 @@ function validateBootConfig(): ValidationResult {
   const warnings: string[] = [];
 
   const isProduction = process.env.NODE_ENV === 'production';
+  const hasDbUrl = Boolean(process.env.DATABASE_URL);
 
   // 1. Check required non-default values (should NOT be insecure placeholders)
-  for (const { key, envKey } of REQUIRED_NON_DEFAULT) {
+  for (const { key, envKey, skipWhenDatabaseUrl } of REQUIRED_NON_DEFAULT) {
+    if (skipWhenDatabaseUrl && hasDbUrl) {
+      continue;
+    }
     const value = process.env[envKey];
     if (value === undefined || value === '') {
       if (isProduction) {
@@ -146,7 +158,6 @@ function validateBootConfig(): ValidationResult {
   }
 
   // 3. Check required database config (at least one must be present)
-  const hasDbUrl = Boolean(process.env.DATABASE_URL);
   const hasIndividualDbConfig = REQUIRED_DB_CONFIG.every((key) => Boolean(process.env[key]));
 
   if (!hasDbUrl && !hasIndividualDbConfig) {
@@ -194,23 +205,31 @@ function validateBootConfig(): ValidationResult {
   }
 
   // 5. Production auth guard: non-loopback host + no auth = fatal
+  //    Escape hatch: ALLOW_OPEN_ACCESS=true for personal single-user deploys (Grok on Render).
   const host = process.env.HOST ?? '127.0.0.1';
   const isExposed = host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '';
+  const allowOpenAccess =
+    process.env.ALLOW_OPEN_ACCESS === 'true' || process.env.ALLOW_OPEN_ACCESS === '1';
+
   if (isExposed && isProduction) {
     // 5a. Explicit auth disabled on exposed host
-    const authType = process.env.AUTH_TYPE ?? '';
-    if (authType === 'none') {
+    if (authType === 'none' && !allowOpenAccess) {
       errors.push(
         `[FATAL] AUTH_TYPE=none with HOST=${host} — the server is exposed on the network without authentication.\n` +
-          `         Set AUTH_TYPE=api-key and API_KEYS, or restrict HOST to 127.0.0.1.`
+          `         For a personal single-user app set ALLOW_OPEN_ACCESS=true,\n` +
+          `         or set AUTH_TYPE=api-key and API_KEYS, or restrict HOST to 127.0.0.1.`
+      );
+    } else if (authType === 'none' && allowOpenAccess) {
+      warnings.push(
+        `[WARN] AUTH_TYPE=none with ALLOW_OPEN_ACCESS=true on HOST=${host} — personal single-user mode (no gateway API key required).`
       );
     }
 
     // 5b. No credentials configured on exposed host
     const apiKeys = process.env.API_KEYS ?? '';
-    const jwtSecret = process.env.JWT_SECRET ?? '';
-    const hasNoCredentials = !apiKeys && !jwtSecret;
-    if (hasNoCredentials && authType !== 'jwt') {
+    const jwtSecretForCreds = process.env.JWT_SECRET ?? '';
+    const hasNoCredentials = !apiKeys && !jwtSecretForCreds;
+    if (hasNoCredentials && authType !== 'jwt' && authType !== 'none') {
       warnings.push(
         `[WARN] HOST=${host} is exposed on the network but no API_KEYS or JWT_SECRET are configured.\n` +
           `         In production this will prevent secure remote access — set API_KEYS or JWT_SECRET.`
