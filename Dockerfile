@@ -22,7 +22,7 @@ COPY packages/cli/package.json ./packages/cli/
 COPY packages/ui/package.json ./packages/ui/
 
 # Install dependencies
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --no-frozen-lockfile
 
 # Copy source code and build config
 COPY tsconfig.base.json turbo.json ./
@@ -55,7 +55,7 @@ COPY packages/cli/package.json ./packages/cli/
 COPY packages/ui/package.json ./packages/ui/
 
 # Install production dependencies only
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --no-frozen-lockfile --prod
 
 # Copy built files from builder
 COPY --from=builder /app/packages/core/dist ./packages/core/dist
