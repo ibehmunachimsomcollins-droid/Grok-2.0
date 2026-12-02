@@ -1,316 +1,85 @@
 /**
- * ChatStarterPrompts — "For you" / "Examples" tab bar with starter suggestion chips.
- *
- * Extracted from ChatPage.tsx to reduce the parent's complexity. This component
- * owns the personal-starters cache lifecycle and renders the two-tab layout
- * above the chat input when no messages have been sent yet.
- *
- * Credentials are server-managed: providers are configured on the server via
- * environment variables, so there is no API-key setup prompt here.
+ * Clean Grok 2.0 welcome screen with mobile-friendly starter actions.
  */
-
-import { useState, useEffect } from 'react';
-import {
-  EXAMPLE_STARTERS,
-  STARTER_MENU_TTL_MS,
-  getTextList,
-  readStarterMenuCache,
-  writeStarterMenuCache,
-  type StarterPrompt,
-} from '../pages/ChatPage.starters';
-import { tasksApi, goalsApi, calendarApi, notesApi, memoriesApi, habitsApi } from '../api';
-import { ignoreError } from '../utils/ignore-error';
-import { localDayString } from '../utils/formatters';
-
 interface ChatStarterPromptsProps {
-  /** Whether to show the starter prompts (true when messages is empty) */
   show: boolean;
   onSend: (prompt: string) => void;
   onDraftQuestions: (text: string) => void;
 }
+
+const actions = [
+  {
+    symbol: '✧',
+    label: 'Explain something',
+    prompt: 'Explain a topic clearly, step by step, with a simple example.',
+  },
+  {
+    symbol: '▤',
+    label: 'Create a task',
+    prompt: 'Help me turn what I need to do into a clear, actionable task plan.',
+  },
+  {
+    symbol: '▥',
+    label: 'Get insights',
+    prompt: 'Help me analyze a problem, identify useful patterns, and find the best next step.',
+  },
+];
 
 export function ChatStarterPrompts({
   show,
   onSend,
   onDraftQuestions,
 }: ChatStarterPromptsProps) {
-  const [starterTab, setStarterTab] = useState<'personal' | 'examples'>('personal');
-  const [personalStarters, setPersonalStarters] = useState<StarterPrompt[]>(() => {
-    const cached = readStarterMenuCache();
-    return cached?.personalPrompts ?? [];
-  });
-  const [starterMenuCachedAt, setStarterMenuCachedAt] = useState<number | null>(() => {
-    const cached = readStarterMenuCache();
-    return cached?.createdAt ?? null;
-  });
-
-  // Load personal starters on mount
-  useEffect(() => {
-    let cancelled = false;
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-    const cached = readStarterMenuCache();
-    if (cached) {
-      setPersonalStarters(cached.personalPrompts);
-      setStarterMenuCachedAt(cached.createdAt);
-      refreshTimer = setTimeout(
-        () => ignoreError(loadPersonalStarters(), 'chat:refreshPersonalStarters'),
-        Math.max(cached.expiresAt - Date.now(), 1_000)
-      );
-    }
-
-    const today = new Date();
-    const weekFromNow = new Date(today);
-    weekFromNow.setDate(today.getDate() + 7);
-
-    async function loadPersonalStarters() {
-      const [tasksRes, goalsRes, calendarRes, notesRes, memoriesRes, habitsRes] =
-        await Promise.allSettled([
-          tasksApi.list({ status: ['pending', 'in_progress'] }),
-          goalsApi.list({ status: 'active' }),
-          // GET /calendar reads ONLY startAfter/startBefore (gateway
-          // personal-data.ts:411-412); the previous { start, end } params were
-          // silently dropped, so this chip listed ALL events. Day strings pass
-          // through the repo filter verbatim (calendar.ts:122-123, :249-257),
-          // so [today, today+7) is exactly the 7 local days. localDayString()
-          // keeps the basis local — toISOString() reports the UTC day, which is
-          // already tomorrow during a western evening. (round 52)
-          calendarApi.list({
-            startAfter: localDayString(today),
-            startBefore: localDayString(weekFromNow),
-          }),
-          notesApi.list({ limit: '5' }),
-          memoriesApi.list({ limit: '5' }),
-          habitsApi.getToday(),
-        ]);
-
-      if (cancelled) return;
-
-      const prompts: StarterPrompt[] = [];
-      if (tasksRes.status === 'fulfilled' && tasksRes.value.length > 0) {
-        const highPriority = tasksRes.value
-          .filter((task) => task.priority === 'urgent' || task.priority === 'high')
-          .slice(0, 3);
-        const taskNames = getTextList(
-          (highPriority.length ? highPriority : tasksRes.value).map((task) => task.title)
-        );
-        prompts.push({
-          icon: '✅',
-          label: `${tasksRes.value.length} open task${tasksRes.value.length === 1 ? '' : 's'}`,
-          detail: taskNames || 'Prioritize what is active',
-          source: 'personal',
-          prompt: `Look at my current open tasks, especially these: ${taskNames || 'the highest priority ones'}. Help me prioritize them, pick the next concrete action, and identify anything I should defer.`,
-        });
-      }
-
-      if (goalsRes.status === 'fulfilled' && goalsRes.value.goals.length > 0) {
-        const goal = [...goalsRes.value.goals].sort((a, b) => b.priority - a.priority)[0]!;
-        prompts.push({
-          icon: '🎯',
-          label: 'Advance a goal',
-          detail: `${goal.title}${goal.progress ? ` (${goal.progress}% done)` : ''}`,
-          source: 'personal',
-          prompt: `Help me make progress on this goal: "${goal.title}". Review what I know about it, identify the next milestone, and give me a focused action plan for the next 7 days.`,
-        });
-      }
-
-      if (calendarRes.status === 'fulfilled' && calendarRes.value.length > 0) {
-        const eventNames = getTextList(calendarRes.value.map((event) => event.title));
-        prompts.push({
-          icon: '📅',
-          label: 'Prep my week',
-          detail: eventNames || 'Upcoming calendar events',
-          source: 'personal',
-          prompt: `Review my upcoming calendar for the next 7 days, especially: ${eventNames}. Help me prepare, spot conflicts, and turn meetings/events into a practical checklist.`,
-        });
-      }
-
-      if (habitsRes.status === 'fulfilled' && habitsRes.value.total > 0) {
-        const incomplete = habitsRes.value.habits.filter((habit) => !habit.completedToday);
-        prompts.push({
-          icon: '🌱',
-          label: 'Check habits',
-          detail:
-            incomplete.length > 0
-              ? `${incomplete.length} still open today`
-              : 'All habits done today',
-          source: 'personal',
-          prompt:
-            incomplete.length > 0
-              ? `My unfinished habits today are: ${getTextList(
-                  incomplete.map((habit) => habit.name),
-                  5
-                )}. Help me fit them into the rest of the day without overloading myself.`
-              : 'Review my habit progress for today and suggest how to keep the streak going tomorrow.',
-        });
-      }
-
-      if (notesRes.status === 'fulfilled' && notesRes.value.length > 0) {
-        const noteTitles = getTextList(notesRes.value.map((note) => note.title));
-        prompts.push({
-          icon: '🗂️',
-          label: 'Connect my notes',
-          detail: noteTitles || 'Recent notes',
-          source: 'personal',
-          prompt: `Look at my recent notes, including: ${noteTitles}. Find patterns, summarize the useful parts, and suggest follow-up actions or tags.`,
-        });
-      }
-
-      if (memoriesRes.status === 'fulfilled' && memoriesRes.value.memories.length > 0) {
-        prompts.push({
-          icon: '🧠',
-          label: 'Use my memory',
-          detail: `${memoriesRes.value.memories.length} recent memories`,
-          source: 'personal',
-          prompt:
-            'Use my saved memories and preferences to recommend how I should work with you today. Be specific: tone, planning style, likely priorities, and what you should remember to avoid.',
-        });
-      }
-
-      const nextPrompts = prompts.slice(0, 6);
-      writeStarterMenuCache(nextPrompts);
-      setPersonalStarters(nextPrompts);
-      setStarterMenuCachedAt(Date.now());
-      if (!cancelled) {
-        if (refreshTimer) clearTimeout(refreshTimer);
-        refreshTimer = setTimeout(
-          () => ignoreError(loadPersonalStarters(), 'chat:refreshPersonalStarters'),
-          STARTER_MENU_TTL_MS
-        );
-      }
-    }
-
-    if (!cached) {
-      ignoreError(loadPersonalStarters(), 'chat:loadPersonalStarters');
-    }
-
-    return () => {
-      cancelled = true;
-      if (refreshTimer) clearTimeout(refreshTimer);
-    };
-  }, []);
-
   if (!show) return null;
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-4">
-      <div className="h-full flex items-center justify-center">
-        <div className="text-center max-w-md">
-          <h3 className="text-xl font-medium text-text-primary dark:text-dark-text-primary mb-2">
-            Hello!
-          </h3>
-
-          <p className="mb-5 text-base text-text-muted dark:text-dark-text-muted">
-            How can I help you today?
-          </p>
-
-          <StarterGrid
-            starterTab={starterTab}
-            personalStarters={personalStarters}
-            starterMenuCachedAt={starterMenuCachedAt}
-            onSend={onSend}
-            onDraftQuestions={onDraftQuestions}
-            onTabChange={setStarterTab}
-          />
+    <div className="flex-1 overflow-y-auto px-4 py-8 sm:px-6">
+      <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center text-center">
+        <div className="mb-6 flex h-24 w-24 items-center justify-center">
+          <svg viewBox="0 0 100 100" className="h-full w-full" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="grok-planet" x1="18%" y1="10%" x2="82%" y2="90%">
+                <stop offset="0" stopColor="#f4f4f5" />
+                <stop offset="0.48" stopColor="#71717a" />
+                <stop offset="1" stopColor="#18181b" />
+              </linearGradient>
+            </defs>
+            <circle cx="50" cy="50" r="24" fill="url(#grok-planet)" stroke="#e4e4e7" strokeWidth="1.5" />
+            <ellipse cx="50" cy="50" rx="45" ry="14" transform="rotate(-28 50 50)" stroke="#d4d4d8" strokeWidth="4" />
+            <path d="M8 62c10-8 21-12 33-13" stroke="#71717a" strokeWidth="2" strokeLinecap="round" />
+          </svg>
         </div>
-      </div>
-    </div>
-  );
-}
 
-// ---- Sub-components ----
+        <h1 className="mb-2 text-4xl font-semibold tracking-tight text-text-primary dark:text-dark-text-primary sm:text-5xl">
+          Hello!
+        </h1>
+        <p className="mb-9 text-lg font-medium text-text-secondary dark:text-dark-text-secondary sm:text-xl">
+          How can I help you today?
+        </p>
 
-interface StarterGridProps {
-  starterTab: 'personal' | 'examples';
-  personalStarters: StarterPrompt[];
-  starterMenuCachedAt: number | null;
-  onSend: (prompt: string) => void;
-  onDraftQuestions: (text: string) => void;
-  onTabChange: (tab: 'personal' | 'examples') => void;
-}
-
-function StarterGrid({
-  starterTab,
-  personalStarters,
-  starterMenuCachedAt,
-  onSend,
-  onDraftQuestions,
-  onTabChange,
-}: StarterGridProps) {
-  return (
-    <div className="max-w-2xl mx-auto">
-      {/* Tab bar */}
-      <div className="inline-flex items-center gap-1 p-1 mb-3 rounded-lg bg-bg-secondary dark:bg-dark-bg-secondary border border-border dark:border-dark-border">
-        {[
-          { id: 'personal' as const, label: 'For you', count: personalStarters.length },
-          { id: 'examples' as const, label: 'Examples', count: EXAMPLE_STARTERS.length },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => onTabChange(tab.id)}
-            className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
-              starterTab === tab.id
-                ? 'bg-bg-primary dark:bg-dark-bg-primary text-primary shadow-sm'
-                : 'text-text-muted dark:text-dark-text-muted hover:text-text-primary dark:hover:text-dark-text-primary'
-            }`}
-          >
-            {tab.label}
-            {tab.count > 0 && <span className="ml-1 opacity-60">{tab.count}</span>}
-          </button>
-        ))}
-      </div>
-
-      {starterTab === 'personal' && personalStarters.length === 0 && (
-        <div className="mb-3 rounded-lg border border-border dark:border-dark-border bg-bg-secondary/60 dark:bg-dark-bg-secondary/60 px-4 py-3 text-sm text-text-muted dark:text-dark-text-muted">
-          Add tasks, goals, notes, calendar events, memories, or habits and this area will turn into
-          personalized starter questions. The menu is cached for at least 1 hour, so New Chat keeps
-          the same suggestions.
-        </div>
-      )}
-
-      {/* Starter chips */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {(starterTab === 'personal' && personalStarters.length > 0
-          ? personalStarters
-          : EXAMPLE_STARTERS
-        )
-          .slice(0, starterTab === 'personal' ? 4 : 6)
-          .map((item) => (
+        <div className="flex w-full flex-wrap justify-center gap-2.5">
+          {actions.map((action) => (
             <button
-              key={`${item.source}-${item.label}`}
-              onClick={() => onSend(item.prompt)}
-              className="flex items-start gap-3 px-3 py-3 text-left rounded-xl border border-border dark:border-dark-border hover:border-primary/40 dark:hover:border-primary/40 hover:bg-bg-secondary dark:hover:bg-bg-secondary transition-all group"
+              key={action.label}
+              onClick={() => onSend(action.prompt)}
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-bg-secondary px-4 py-3 text-sm font-medium text-text-secondary transition hover:border-zinc-500/50 hover:bg-bg-tertiary dark:border-white/10 dark:bg-white/[0.045] dark:text-zinc-200 dark:hover:bg-white/10"
             >
-              <span className="text-base shrink-0 mt-0.5">{item.icon}</span>
-              <span className="min-w-0">
-                <span className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary group-hover:text-text-primary dark:group-hover:text-dark-text-primary transition-colors">
-                  {item.label}
-                </span>
-                <span className="block text-xs text-text-muted dark:text-dark-text-muted truncate">
-                  {item.detail}
-                </span>
-              </span>
+              <span className="text-base text-zinc-400">{action.symbol}</span>
+              {action.label}
             </button>
           ))}
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-text-muted dark:text-dark-text-muted">
-        <span>
-          {starterTab === 'personal' && starterMenuCachedAt
-            ? `Personalized menu cached at ${new Date(starterMenuCachedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-            : 'Personalized suggestions refresh hourly when data is available'}
-        </span>
-        <span className="hidden sm:inline">•</span>
-        <button
-          type="button"
-          onClick={() =>
-            onDraftQuestions(
-              'Ask me 5 sharp questions based on my tasks, notes, calendar, goals, memories, and habits. Use my real data where available, and explain why each question matters.'
-            )
-          }
-          className="text-primary hover:underline"
-        >
-          Draft custom questions
-        </button>
+          <button
+            onClick={() =>
+              onDraftQuestions(
+                'Suggest a few useful things you can help me with, then ask which one I want to start.'
+              )
+            }
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-bg-secondary px-4 py-3 text-sm font-medium text-text-secondary transition hover:border-zinc-500/50 hover:bg-bg-tertiary dark:border-white/10 dark:bg-white/[0.045] dark:text-zinc-200 dark:hover:bg-white/10"
+          >
+            <span className="text-lg leading-none">＋</span>
+            More...
+          </button>
+        </div>
       </div>
     </div>
   );
