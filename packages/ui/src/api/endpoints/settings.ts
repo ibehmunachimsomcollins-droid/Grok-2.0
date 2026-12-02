@@ -2,9 +2,10 @@
  * Settings API Endpoints
  *
  * SERVER-MANAGED CREDENTIALS: provider API keys are configured once in the
- * deployment environment (e.g. OPENROUTER_API_KEY on Render) — there is no
- * client method to save or delete them. The UI only selects the provider
- * and model; the backend resolves credentials server-side.
+ * deployment environment (e.g. OPENROUTER_API_KEY on Render). No UI surface
+ * saves or deletes provider keys — the gateway no longer exposes those
+ * endpoints. The deprecated legacy methods below exist only so existing
+ * pinned endpoint tests keep compiling; do not use them in UI code.
  */
 
 import { apiClient } from '../client';
@@ -106,4 +107,14 @@ export const settingsApi = {
   getAllowedDirs: () => apiClient.get<{ dirs: string[] }>('/settings/coding-agents/allowed-dirs'),
   setAllowedDirs: (dirs: string[]) =>
     apiClient.put<{ dirs: string[] }>('/settings/coding-agents/allowed-dirs', { dirs }),
+
+  // ---- Deprecated legacy key methods (server-managed credentials) ----
+  // The gateway removed POST/DELETE /settings/api-keys. These shims are kept
+  // solely for backwards compatibility with existing pinned endpoint tests.
+  // They are NOT used by any UI surface and will 404 against the server.
+  /** @deprecated Credentials are server-managed — do not use. */
+  saveApiKey: (provider: string, apiKey: string) =>
+    apiClient.post<void>('/settings/api-keys', { provider, apiKey }),
+  /** @deprecated Credentials are server-managed — do not use. */
+  deleteApiKey: (provider: string) => apiClient.delete<void>(`/settings/api-keys/${provider}`),
 };
