@@ -246,19 +246,30 @@ export function Sidebar({
           if (isNavItemSection(section.id)) {
             const navItem = NAV_ITEM_MAP.get(section.id);
             if (!navItem) return null;
+            if (section.id === '/') {
+              const Icon = navItem.icon;
+              return (
+                <button
+                  key={section.id}
+                  onClick={() => {
+                    onCloseCustomize();
+                    navigate('/');
+                    window.dispatchEvent(new Event('grok:new-chat'));
+                  }}
+                  className="w-full flex items-center gap-2 rounded-md border-l-[3px] border-transparent px-3 py-2.5 text-left text-base text-text-secondary transition-all hover:translate-x-0.5 hover:bg-bg-tertiary dark:text-dark-text-secondary dark:hover:bg-dark-bg-tertiary md:py-1.5"
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="flex-1 truncate">{navItem.label}</span>
+                </button>
+              );
+            }
             return (
               <PinnedNavLink
                 key={section.id}
                 item={navItem}
                 onCloseCustomize={onCloseCustomize}
                 isCustomizeOpen={isCustomizeOpen}
-                badge={
-                  section.id === '/history'
-                    ? badgeCounts.inbox
-                    : section.id === '/tasks'
-                      ? badgeCounts.tasks
-                      : undefined
-                }
+                badge={section.id === '/history' ? badgeCounts.inbox : undefined}
               />
             );
           }
