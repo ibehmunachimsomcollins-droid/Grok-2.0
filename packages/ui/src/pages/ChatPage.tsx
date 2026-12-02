@@ -17,10 +17,9 @@ const ExecutionApprovalDialog = lazy(() =>
     default: m.ExecutionApprovalDialog,
   }))
 );
-import { Bot, Telegram, WhatsApp, MessageSquare } from '../components/icons';
-import { modelsApi, settingsApi, agentsApi, chatApi } from '../api';
+import { Telegram, WhatsApp, MessageSquare } from '../components/icons';
+import { chatApi } from '../api';
 import { ignoreError } from '../utils/ignore-error';
-import type { AgentDetail } from '../types';
 
 export function ChatPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -29,14 +28,11 @@ export function ChatPage() {
     isLoading,
     error,
     lastFailedMessage,
-    provider,
-    model,
     workspaceId,
     streamingContent,
     progressEvents,
     setProvider,
     setModel,
-    setAgentId,
     suggestions,
     extractedMemories,
     pendingApproval,
@@ -57,7 +53,6 @@ export function ChatPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<ChatInputHandle>(null);
-  const [currentAgent, setCurrentAgent] = useState<AgentDetail | null>(null);
 
   // Channel mode state
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);
@@ -122,105 +117,12 @@ export function ChatPage() {
     });
   }, [isChannelMode, channelInfo, subscribe]);
 
-  // The model is selected by server configuration; the client never exposes a picker.
+  // Always let the backend resolve the configured chat model.
+  // Clear any legacy browser-side provider/model override left by older versions.
   useEffect(() => {
-    if (!provider) fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      // Fetch models, providers, and settings in parallel
-      const [modelsData, settingsData] = await Promise.all([modelsApi.list(), settingsApi.get()]);
-
-      // Check URL params for agent/provider/model
-      const agentId = searchParams.get('agent');
-      const urlProvider = searchParams.get('provider');
-      const urlModel = searchParams.get('model');
-
-      // If agent is specified, fetch agent details
-      if (agentId) {
-        try {
-          const agentData = await agentsApi.get(agentId);
-          setCurrentAgent(agentData);
-          setAgentId(agentData.id); // Set agentId for chat requests
-
-          // Resolve "default" provider/model to actual values
-          let agentProvider = agentData.provider;
-          let agentModel = agentData.model;
-
-          // If provider is "default", use settings default or first configured
-          if (agentProvider === 'default') {
-            if (
-              settingsData.defaultProvider &&
-              modelsData.configuredProviders.includes(settingsData.defaultProvider)
-            ) {
-              agentProvider = settingsData.defaultProvider;
-            } else if (modelsData.configuredProviders.length > 0) {
-              agentProvider = modelsData.configuredProviders[0]!;
-            }
-          }
-
-          // If model is "default", use settings default or first model of provider
-          if (agentModel === 'default') {
-            if (settingsData.defaultModel) {
-              agentModel = settingsData.defaultModel;
-            } else {
-              const firstModel = modelsData.models.find((m) => m.provider === agentProvider);
-              if (firstModel) agentModel = firstModel.id;
-            }
-          }
-
-          setProvider(agentProvider);
-          setModel(agentModel);
-          return; // Agent takes priority
-        } catch {
-          // Agent not found, continue with URL params or defaults
-        }
-      }
-
-      // Use URL params if provided
-      if (urlProvider && modelsData.configuredProviders.includes(urlProvider)) {
-        setProvider(urlProvider);
-        if (urlModel) {
-          setModel(urlModel);
-        } else {
-          // Set first model of provider
-          const firstModel = modelsData.models.find((m) => m.provider === urlProvider);
-          if (firstModel) setModel(firstModel.id);
-        }
-        return;
-      }
-
-      // Use settings default if available
-      if (
-        settingsData.defaultProvider &&
-        modelsData.configuredProviders.includes(settingsData.defaultProvider)
-      ) {
-        setProvider(settingsData.defaultProvider);
-        if (settingsData.defaultModel) {
-          setModel(settingsData.defaultModel);
-        } else {
-          const firstModel = modelsData.models.find(
-            (m) => m.provider === settingsData.defaultProvider
-          );
-          if (firstModel) setModel(firstModel.id);
-        }
-        return;
-      }
-
-      // Fallback to first configured provider (fetchData only runs when provider is empty)
-      if (modelsData.configuredProviders.length > 0) {
-        const firstProvider = modelsData.configuredProviders[0]!;
-        const firstModel = modelsData.models.find((m) => m.provider === firstProvider);
-        if (firstModel) {
-          setProvider(firstProvider);
-          setModel(firstModel.id);
-        }
-      }
-    } catch {
-      // API client handles error reporting
-    }
-  };
+    setProvider('');
+    setModel('');
+  }, [setProvider, setModel]);
 
   // Load conversation from URL ?conversationId= param (e.g. from Sidebar Recent click)
   useEffect(() => {
@@ -238,8 +140,6 @@ export function ChatPage() {
   const handleNewChat = () => {
     // Create a new session — saves current conversation to session map
     createSession();
-    setCurrentAgent(null);
-    setAgentId(null);
     setSearchParams({});
     // Reset channel mode
     setIsChannelMode(false);
@@ -282,13 +182,6 @@ export function ChatPage() {
         );
         // Also set the session so the sidebar highlights correctly
         loadConversation(id, []);
-        // v7.2: Restore provider/model from conversation metadata
-        if (conv.provider) {
-          setProvider(conv.provider);
-          if (conv.model) {
-            setModel(conv.model);
-          }
-        }
         setSearchParams({});
       } else {
         // Web mode: load into useChatStore as usual
@@ -305,8 +198,6 @@ export function ChatPage() {
             timestamp: m.createdAt,
             toolCalls: (m.toolCalls ?? undefined) as
               Array<{ id: string; name: string; arguments: Record<string, unknown> }> | undefined,
-            provider: m.provider ?? undefined,
-            model: m.model ?? undefined,
             isError: m.isError,
             attachments: m.attachments ?? undefined,
           }));
@@ -315,13 +206,6 @@ export function ChatPage() {
         } else {
           // DB has no messages (early persist only) — try in-memory session
           switchSession(id);
-        }
-        // v7.2: Restore provider/model from conversation metadata
-        if (conv.provider) {
-          setProvider(conv.provider);
-          if (conv.model) {
-            setModel(conv.model);
-          }
         }
         setSearchParams({});
       }
@@ -385,11 +269,6 @@ export function ChatPage() {
                     <span className="px-1.5 py-0.5 text-xs font-medium bg-primary/10 text-primary rounded-full capitalize">
                       {activeConv?.channelPlatform ?? 'channel'}
                     </span>
-                  </>
-                ) : currentAgent ? (
-                  <>
-                    <Bot className="w-5 h-5 text-primary" />
-                    {agentDisplayName}
                   </>
                 ) : (
                   'Grok 2.0'
