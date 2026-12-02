@@ -243,10 +243,6 @@ export function ChatPage() {
     [activeConv]
   );
 
-  // Extract agent display name (remove emoji if present)
-  const agentDisplayName =
-    currentAgent?.name?.match(/^(\p{Emoji})\s*(.+)$/u)?.[2] ?? currentAgent?.name;
-
   return (
     <div className="flex h-full overflow-hidden">
       {/* Main chat area — ConversationSidebar moved to left Sidebar */}
