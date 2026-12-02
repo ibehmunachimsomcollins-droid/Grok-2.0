@@ -29,6 +29,9 @@ import type { SandboxSettings } from '@ownpilot/core/workspace';
 import { getLog } from './log.js';
 
 const settingsLog = getLog('AppSettings');
+// Track env vars populated from the legacy settings store so they are not
+// misreported as deployment-managed Render secrets.
+const databaseInjectedEnvironmentVariables = new Set<string>();
 
 // ============================================
 // Storage keys
@@ -58,7 +61,8 @@ function getEnvironmentApiKey(provider: string): string | undefined {
   const config = loadProviderConfig(provider);
   const sanitizedProvider = sanitizeProviderName(provider);
   const envName = config?.apiKeyEnv || (sanitizedProvider ? `${sanitizedProvider}_API_KEY` : '');
-  const value = envName ? process.env[envName] : undefined;
+  if (!envName || databaseInjectedEnvironmentVariables.has(envName)) return undefined;
+  const value = process.env[envName];
   return value?.trim() || undefined;
 }
 
@@ -101,7 +105,10 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
     if (sanitizedProvider) {
       const envVarName = `${sanitizedProvider}_API_KEY`;
       // Never let a legacy database credential overwrite a deployment secret.
-      if (!process.env[envVarName]) process.env[envVarName] = setting.value as string;
+      if (!process.env[envVarName]) {
+        process.env[envVarName] = setting.value as string;
+        databaseInjectedEnvironmentVariables.add(envVarName);
+      }
     }
   }
 }
