@@ -24,7 +24,7 @@ const ExecutionApprovalDialog = lazy(() =>
     default: m.ExecutionApprovalDialog,
   }))
 );
-import { Settings, Bot, Telegram, WhatsApp, MessageSquare } from '../components/icons';
+import { Bot, Telegram, WhatsApp, MessageSquare } from '../components/icons';
 import { modelsApi, providersApi, settingsApi, agentsApi, chatApi } from '../api';
 import { ignoreError } from '../utils/ignore-error';
 import type { ModelInfo, AgentDetail } from '../types';
@@ -489,7 +489,7 @@ export function ChatPage() {
       const reasonText: Record<string, string> = {
         too_few_messages: 'Need a few more messages before compacting is worthwhile.',
         no_api_key:
-          'This provider has no API key configured. Add one in Settings to enable compacting.',
+          'This provider has no API key configured on the server. Ask your server operator to set the provider API key environment variable.',
         summary_failed:
           'The summarization model returned an error. Try again in a moment, or pick a different model.',
         no_agent: 'No active chat session yet — send a message first.',
@@ -513,7 +513,6 @@ export function ChatPage() {
   };
 
   const currentProviderName = providerNames[provider] ?? provider;
-  const isProviderConfigured = configuredProviders.includes(provider);
 
   // Extract agent display name (remove emoji if present)
   const agentDisplayName =
@@ -556,8 +555,6 @@ export function ChatPage() {
                   `${activeConv?.channelSenderName ? `with ${activeConv.channelSenderName} · ` : ''}Messages go to ${activeConv?.channelPlatform ?? 'channel'}`
                 ) : currentAgent ? (
                   `Using ${currentProviderName} / ${model}`
-                ) : !isLoadingModels && configuredProviders.length > 0 && !isProviderConfigured ? (
-                  <span className="text-warning">Provider not configured</span>
                 ) : (
                   'Talk to your AI assistant'
                 )}
@@ -635,15 +632,9 @@ export function ChatPage() {
                     <div className="absolute top-full left-0 mt-1 w-full sm:w-80 max-w-[90vw] bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg shadow-lg dark:shadow-black/50 z-50 max-h-96 overflow-y-auto">
                       {configuredProviders.length === 0 ? (
                         <div className="p-4 text-center">
-                          <p className="text-sm text-text-muted dark:text-dark-text-muted mb-2">
-                            No providers configured
+                          <p className="text-sm text-text-muted dark:text-dark-text-muted">
+                            No providers available on the server yet.
                           </p>
-                          <a
-                            href="/settings"
-                            className="text-sm text-primary hover:underline flex items-center justify-center gap-1"
-                          >
-                            <Settings className="w-4 h-4" /> Configure API Keys
-                          </a>
                         </div>
                       ) : (
                         <>
@@ -701,14 +692,7 @@ export function ChatPage() {
                               ))
                             ) : (
                               <div className="px-3 py-2.5 text-xs text-text-muted dark:text-dark-text-muted">
-                                No API providers configured —{' '}
-                                <a
-                                  href="/models?tab=models"
-                                  className="text-primary hover:underline not-italic font-medium"
-                                  onClick={() => setShowProviderMenu(false)}
-                                >
-                                  add in Settings
-                                </a>
+                                No API providers available on the server yet.
                               </div>
                             )}
                           </div>
