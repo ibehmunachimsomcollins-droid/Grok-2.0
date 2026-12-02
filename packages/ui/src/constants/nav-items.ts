@@ -32,9 +32,8 @@ import {
   Receipt,
   Repeat,
   Clock,
-  Key,
-  Globe,
   Server,
+  Globe,
   Container,
   Info,
   Sparkles,
@@ -75,6 +74,9 @@ export const mainItems: NavItem[] = [
 ];
 
 // Grouped navigation
+// NOTE: There is no "API Keys" nav item — AI provider credentials are
+// server-managed (backend environment variables) and are never entered in
+// the UI. Users pick a provider/model via the Providers settings page.
 export const navGroups: NavGroup[] = [
   {
     id: 'data',
@@ -145,7 +147,6 @@ export const navGroups: NavGroup[] = [
     icon: Settings,
     items: [
       // Setup essentials
-      { to: '/settings/api-keys', icon: Key, label: 'API Keys' },
       { to: '/settings/providers', icon: Server, label: 'Providers' },
       { to: '/settings/ai-models', icon: Cpu, label: 'AI Models' },
       { to: '/settings/model-routing', icon: Sparkles, label: 'Model Routing' },
