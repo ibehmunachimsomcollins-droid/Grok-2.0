@@ -126,8 +126,8 @@ export function Layout() {
             Skip to content
           </a>
 
-          <div className="flex flex-col h-screen bg-bg-primary dark:bg-dark-bg-primary">
-            <header className="relative h-12 flex items-center px-4 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary shrink-0 z-50">
+          <div className="flex flex-col h-[100dvh] bg-[#101012] text-zinc-100">
+            <header className="relative h-14 flex items-center px-4 border-b border-white/10 bg-[#19191d] shrink-0 z-50">
               <div className="flex items-center gap-2 shrink-0">
                 {isMobile && (
                   <button
@@ -139,7 +139,7 @@ export function Layout() {
                   </button>
                 )}
                 <h1 className="font-semibold text-text-primary dark:text-dark-text-primary whitespace-nowrap text-sm">
-                  Grok
+                  Grok 2.0
                 </h1>
               </div>
 
