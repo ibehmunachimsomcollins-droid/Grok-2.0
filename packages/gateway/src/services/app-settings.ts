@@ -17,7 +17,7 @@
 
 import { sanitizeProviderName } from '../utils/common.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getDefaultModelForProvider, type ResolvedAuth } from '@ownpilot/core/agent';
+import { getDefaultModelForProvider, loadProviderConfig, type ResolvedAuth } from '@ownpilot/core/agent';
 import { DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import { DEFAULT_SANDBOX_SETTINGS } from '@ownpilot/core/workspace';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -48,16 +48,31 @@ export const TOOL_GROUPS_KEY = 'tool_groups';
 // Provider API keys
 // ============================================
 
-/** Check if a provider has an API key configured (database only). */
-export async function hasApiKey(provider: string): Promise<boolean> {
-  const key = `${API_KEY_PREFIX}${provider}`;
-  return await settingsRepo.has(key);
+/**
+ * Resolve the provider's credential environment variable from its canonical
+ * provider catalog entry. Do not guess names: providers can use non-standard
+ * env var names (OpenRouter uses OPENROUTER_API_KEY).
+ */
+function getProviderApiKeyFromEnvironment(provider: string): string | undefined {
+  const config = loadProviderConfig(provider);
+  const envName = config?.apiKeyEnv;
+  if (!envName) return undefined;
+  const value = process.env[envName]?.trim();
+  return value || undefined;
 }
 
-/** Get API key for a provider (database only). */
+/** Check provider credentials, preferring the database then server environment. */
+export async function hasApiKey(provider: string): Promise<boolean> {
+  const key = `${API_KEY_PREFIX}${provider}`;
+  if (await settingsRepo.has(key)) return true;
+  return !!getProviderApiKeyFromEnvironment(provider);
+}
+
+/** Get provider credentials, preferring the database then server environment. */
 export async function getApiKey(provider: string): Promise<string | undefined> {
   const key = `${API_KEY_PREFIX}${provider}`;
-  return (await settingsRepo.get<string>(key)) ?? undefined;
+  const databaseKey = await settingsRepo.get<string>(key);
+  return databaseKey?.trim() || getProviderApiKeyFromEnvironment(provider);
 }
 
 /**
@@ -90,9 +105,12 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
  * Get the source of an API key.
  * Returns 'database' if key exists, null otherwise.
  */
-export async function getApiKeySource(provider: string): Promise<'database' | null> {
+export async function getApiKeySource(
+  provider: string
+): Promise<'database' | 'environment' | null> {
   const key = `${API_KEY_PREFIX}${provider}`;
-  return (await settingsRepo.has(key)) ? 'database' : null;
+  if (await settingsRepo.has(key)) return 'database';
+  return getProviderApiKeyFromEnvironment(provider) ? 'environment' : null;
 }
 
 /**
