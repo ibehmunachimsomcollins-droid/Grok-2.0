@@ -4,10 +4,12 @@
  * Extracted from ChatPage.tsx to reduce the parent's complexity. This component
  * owns the personal-starters cache lifecycle and renders the two-tab layout
  * above the chat input when no messages have been sent yet.
+ *
+ * Credentials are server-managed: providers are configured on the server via
+ * environment variables, so there is no API-key setup prompt here.
  */
 
 import { useState, useEffect } from 'react';
-import { AlertCircle, Settings } from './icons';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import {
   EXAMPLE_STARTERS,
@@ -196,14 +198,6 @@ export function ChatStarterPrompts({
     };
   }, []);
 
-  const showSetupWizard =
-    show &&
-    !isLoadingModels &&
-    configuredProviders.length === 0 &&
-    localStorage.getItem(STORAGE_KEYS.SETUP_COMPLETE) !== 'true';
-
-  const showNoProviders = show && !isLoadingModels && configuredProviders.length === 0;
-
   if (!show) return null;
 
   return (
@@ -214,9 +208,11 @@ export function ChatStarterPrompts({
             Welcome to OwnPilot
           </h3>
 
-          {showSetupWizard ? (
-            <SetupWizardPlaceholder />
-          ) : showNoProviders ? (
+          {isLoadingModels ? (
+            <p className="text-text-muted dark:text-dark-text-muted mb-2">
+              Loading available providers...
+            </p>
+          ) : configuredProviders.length === 0 ? (
             <NoProvidersMessage />
           ) : (
             <DefaultWelcome currentProviderName={currentProviderName} model={model} />
@@ -238,40 +234,12 @@ export function ChatStarterPrompts({
 
 // ---- Sub-components ----
 
-function SetupWizardPlaceholder() {
-  return (
-    <div className="p-4 bg-warning/10 border border-warning/20 rounded-lg mb-4">
-      <div className="flex items-center justify-center gap-2 text-warning mb-2">
-        <AlertCircle className="w-5 h-5" />
-        <span className="font-medium">Setup Required</span>
-      </div>
-      <p className="text-sm text-text-muted dark:text-dark-text-muted">
-        Configure at least one AI provider to start chatting.
-      </p>
-    </div>
-  );
-}
-
 function NoProvidersMessage() {
   return (
-    <>
-      <div className="p-4 bg-warning/10 border border-warning/20 rounded-lg mb-4">
-        <div className="flex items-center justify-center gap-2 text-warning mb-2">
-          <AlertCircle className="w-5 h-5" />
-          <span className="font-medium">No API Keys</span>
-        </div>
-        <p className="text-sm text-text-muted dark:text-dark-text-muted">
-          Configure at least one AI provider to start chatting.
-        </p>
-      </div>
-      <a
-        href="/settings/api-keys"
-        className="inline-flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-lg transition-colors mb-4"
-      >
-        <Settings className="w-4 h-4" />
-        Configure API Keys
-      </a>
-    </>
+    <p className="text-text-muted dark:text-dark-text-muted mb-2">
+      No AI providers are available on the server yet. Ask your server operator to set a provider
+      API key environment variable (e.g. OPENROUTER_API_KEY), then reload.
+    </p>
   );
 }
 
@@ -354,7 +322,7 @@ function StarterGrid({
             <button
               key={`${item.source}-${item.label}`}
               onClick={() => onSend(item.prompt)}
-              className="flex items-start gap-3 px-3 py-3 text-left rounded-xl border border-border dark:border-dark-border hover:border-primary/40 dark:hover:border-primary/40 hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary transition-all group"
+              className="flex items-start gap-3 px-3 py-3 text-left rounded-xl border border-border dark:border-dark-border hover:border-primary/40 dark:hover:border-primary/40 hover:bg-bg-secondary dark:hover:bg-bg-secondary transition-all group"
             >
               <span className="text-base shrink-0 mt-0.5">{item.icon}</span>
               <span className="min-w-0">
