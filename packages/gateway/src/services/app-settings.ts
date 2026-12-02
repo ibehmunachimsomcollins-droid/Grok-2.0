@@ -297,6 +297,12 @@ export async function resolveDefaultProviderAndModel(
 
 /** Check if demo mode (no providers configured). */
 export async function isDemoModeFromSettings(): Promise<boolean> {
+  // Deployment-level LLM configuration is valid even when credentials are
+  // injected by the hosting platform instead of saved in the app database.
+  if (process.env.GROK_LLM_PROVIDER?.trim() && process.env.GROK_LLM_MODEL?.trim()) {
+    return false;
+  }
+
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
   if (apiKeySettings.length > 0) return false;
 
