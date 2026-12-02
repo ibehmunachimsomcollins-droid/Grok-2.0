@@ -4,26 +4,25 @@
  * The pure helpers that read/write settings live in
  * `services/app-settings.ts` so non-route consumers don't reach back into
  * the routes/ layer. Route handlers import them from there.
+ *
+ * CREDENTIALS ARE SERVER-MANAGED: AI provider API keys live in backend
+ * environment variables (e.g. OPENROUTER_API_KEY set once on Render) or,
+ * for legacy installs, in the settings database. There are no HTTP
+ * endpoints for writing or deleting API keys — the browser must never
+ * send, receive, or configure provider credentials.
  */
 
 import { Hono } from 'hono';
-import {
-  apiResponse,
-  apiError,
-  ERROR_CODES,
-  getErrorMessage,
-  sanitizeProviderName,
-} from './helpers.js';
+import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from './helpers.js';
 import {
   validateBody,
   setDefaultProviderSchema,
   setDefaultModelSchema,
-  setApiKeySchema,
   setAllowedDirsSchema,
   setToolGroupsSchema,
 } from '../middleware/validation.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getAvailableProviders } from '@ownpilot/core/agent';
+import { getAvailableProviders, loadProviderConfig } from '@ownpilot/core/agent';
 import { isDockerAvailable } from '@ownpilot/core/sandbox';
 import { TOOL_GROUPS, DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -69,7 +68,8 @@ export {
  */
 settingsRoutes.get('/', async (c) => {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  const configuredProviders = apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, ''));
+  const dbConfiguredProviders = apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, ''));
+  const dbConfiguredSet = new Set(dbConfiguredProviders);
 
   const localProviders = await localProvidersRepo.listProviders();
   const enabledLocalProviders = localProviders
@@ -77,12 +77,28 @@ settingsRoutes.get('/', async (c) => {
     .map((lp) => ({ id: lp.id, name: lp.name, type: 'local' as const }));
   const localProviderIds = enabledLocalProviders.map((lp) => lp.id);
 
-  const allConfiguredProviders = [...configuredProviders, ...localProviderIds];
+  // Env-configured providers (e.g. OPENROUTER_API_KEY on Render) that are not
+  // already covered by the DB-stored list — the backend is the single source
+  // of credentials, so these must surface as configured in the UI. The
+  // credential value itself never leaves the server.
+  const availableProviders = getAvailableProviders();
+  const envConfiguredProviders: string[] = [];
+  for (const provider of availableProviders) {
+    if (dbConfiguredSet.has(provider)) continue;
+    const config = loadProviderConfig(provider);
+    if (config?.apiKeyEnv && process.env[config.apiKeyEnv]) {
+      envConfiguredProviders.push(provider);
+    }
+  }
+
+  const allConfiguredProviders = [
+    ...dbConfiguredProviders,
+    ...envConfiguredProviders,
+    ...localProviderIds,
+  ];
 
   const defaultProvider = await settingsRepo.get<string>(DEFAULT_PROVIDER_KEY);
   const defaultModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
-
-  const availableProviders = getAvailableProviders();
 
   return apiResponse(c, {
     configuredProviders: allConfiguredProviders,
@@ -152,54 +168,6 @@ settingsRoutes.post('/default-model', async (c) => {
       return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
-});
-
-/**
- * Set API key for a provider
- */
-settingsRoutes.post('/api-keys', async (c) => {
-  try {
-    const body = validateBody(setApiKeySchema, await c.req.json());
-
-    const key = `${API_KEY_PREFIX}${body.provider}`;
-    await settingsRepo.set(key, body.apiKey);
-
-    const sanitizedProvider = sanitizeProviderName(body.provider);
-    if (sanitizedProvider) {
-      const envVarName = `${sanitizedProvider}_API_KEY`;
-      process.env[envVarName] = body.apiKey;
-    }
-
-    return apiResponse(c, {
-      provider: body.provider,
-      configured: true,
-    });
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith('Validation failed:'))
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
-    return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
-  }
-});
-
-/**
- * Delete API key for a provider
- */
-settingsRoutes.delete('/api-keys/:provider', async (c) => {
-  const provider = c.req.param('provider');
-
-  const key = `${API_KEY_PREFIX}${provider}`;
-  await settingsRepo.delete(key);
-
-  const sanitizedProvider = sanitizeProviderName(provider);
-  if (sanitizedProvider) {
-    const envVarName = `${sanitizedProvider}_API_KEY`;
-    delete process.env[envVarName];
-  }
-
-  return apiResponse(c, {
-    provider,
-    configured: false,
-  });
 });
 
 /**
