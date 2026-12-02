@@ -790,6 +790,13 @@ export function getWorkspaceContext(sessionWorkspaceDir?: string): WorkspaceCont
  * Check if demo mode is enabled (no API keys configured)
  */
 export async function isDemoMode(): Promise<boolean> {
+  // A deployment-level provider/model is an explicit server-side configuration.
+  // Do not fall back to simulated demo replies just because its key is stored
+  // in the process environment rather than the application's settings table.
+  if (process.env.GROK_LLM_PROVIDER?.trim() && process.env.GROK_LLM_MODEL?.trim()) {
+    return false;
+  }
+
   // Check cloud providers — any configured provider means not demo mode
   const configured = await getConfiguredProviderIds();
   if (configured.size > 0) return false;
