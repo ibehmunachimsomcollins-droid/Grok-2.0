@@ -100,7 +100,8 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
     const sanitizedProvider = sanitizeProviderName(provider);
     if (sanitizedProvider) {
       const envVarName = `${sanitizedProvider}_API_KEY`;
-      process.env[envVarName] = setting.value as string;
+      // Never let a legacy database credential overwrite a deployment secret.
+      if (!process.env[envVarName]) process.env[envVarName] = setting.value as string;
     }
   }
 }
@@ -126,6 +127,11 @@ export async function getApiKeySource(
  * - `{ method: 'api_key', value }` (only if a caller wrote it explicitly)
  */
 export async function getResolvedAuth(provider: string): Promise<ResolvedAuth | undefined> {
+  // Deployment-managed credentials are authoritative and cannot be shadowed
+  // by an older credential saved through the UI.
+  const environmentKey = getEnvironmentApiKey(provider);
+  if (environmentKey) return { method: 'api_key', value: environmentKey };
+
   const blob = await settingsRepo.get<string>(`${AUTH_PREFIX}${provider}`);
   if (blob) {
     try {
@@ -239,8 +245,12 @@ export async function getDefaultProvider(): Promise<string | null> {
     if (localProv) {
       if (localProv.isEnabled) return savedProvider;
       // Local provider is disabled — fall through to fallbacks
-    } else {
-      // Remote provider — always respect the user's explicit choice.
+    } else if (
+      (await hasApiKey(savedProvider)) ||
+      (await settingsRepo.has(`${AUTH_PREFIX}${savedProvider}`))
+    ) {
+      // Respect an explicit remote provider only while it has server-side
+      // credentials or a stored OAuth/session credential.
       return savedProvider;
     }
   }
