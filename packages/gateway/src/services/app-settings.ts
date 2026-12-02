@@ -214,6 +214,12 @@ export async function deleteProviderOAuthOverride(provider: string): Promise<voi
  * Returns null if no provider is configured.
  */
 export async function getDefaultProvider(): Promise<string | null> {
+  // Deployment-level pin for the public Grok 2.0 instance. This keeps provider
+  // credentials and routing on the server, outside the browser UI. A saved
+  // database choice remains the fallback when the env override is absent.
+  const deploymentProvider = process.env.GROK_LLM_PROVIDER?.trim();
+  if (deploymentProvider) return deploymentProvider;
+
   const savedProvider = await settingsRepo.get<string>(DEFAULT_PROVIDER_KEY);
   if (savedProvider) {
     const localProv = await localProvidersRepo.getProvider(savedProvider);
@@ -248,6 +254,14 @@ export async function setDefaultProvider(provider: string): Promise<void> {
  * Returns null if no model can be determined.
  */
 export async function getDefaultModel(provider?: string): Promise<string | null> {
+  // Optional deployment-level model pin; only applies to the selected
+  // deployment provider and is never sent to the browser.
+  const deploymentProvider = process.env.GROK_LLM_PROVIDER?.trim();
+  const deploymentModel = process.env.GROK_LLM_MODEL?.trim();
+  if (deploymentModel && (!provider || !deploymentProvider || provider === deploymentProvider)) {
+    return deploymentModel;
+  }
+
   const savedModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
   if (savedModel) return savedModel;
 
