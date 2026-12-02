@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { settingsApi, providersApi, modelsApi } from '../api';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { useToast } from '../components/ToastProvider';
-import type { ModelInfo, SettingsData } from '../types';
+import type { ModelInfo } from '../types';
 
 interface ProviderStatus {
   id: string;
@@ -13,7 +13,6 @@ interface ProviderStatus {
 
 export function ApiKeysPage() {
   const toast = useToast();
-  const [settings, setSettings] = useState<SettingsData | null>(null);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [defaultProvider, setDefaultProvider] = useState('');
@@ -33,7 +32,6 @@ export function ApiKeysPage() {
         ]);
         if (cancelled) return;
 
-        setSettings(settingsData);
         setProviders(providerData.providers as ProviderStatus[]);
         setModels(modelData.models ?? []);
 
