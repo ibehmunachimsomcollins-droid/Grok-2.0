@@ -280,14 +280,21 @@ export async function setDefaultProvider(provider: string): Promise<void> {
  * Returns null if no model can be determined.
  */
 export async function getDefaultModel(provider?: string): Promise<string | null> {
-  const savedModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
-  if (savedModel) return savedModel;
-
   const actualProvider = provider ?? (await getDefaultProvider());
-  if (!actualProvider) return null;
+  const savedModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
 
-  const defaultModel = getDefaultModelForProvider(actualProvider);
-  return defaultModel?.id ?? null;
+  if (savedModel) {
+    const providerConfig = actualProvider ? loadProviderConfig(actualProvider) : null;
+    // Keep a saved model when it belongs to the active provider. If the active
+    // provider changed (for example, to the Render-configured OpenRouter), do
+    // not send an unrelated provider's model ID to it.
+    if (!providerConfig || providerConfig.models.some((model) => model.id === savedModel)) {
+      return savedModel;
+    }
+  }
+
+  if (!actualProvider) return null;
+  return getDefaultModelForProvider(actualProvider)?.id ?? null;
 }
 
 /** Set the default AI model. */
