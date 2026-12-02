@@ -119,7 +119,8 @@ export class ProviderService implements IProviderService {
     // for a complete async check that covers both env vars and DB.
     const config = loadProviderConfig(provider);
     const envName = config?.apiKeyEnv ?? `${provider.toUpperCase().replace(/-/g, '_')}_API_KEY`;
-    return !!process.env[envName]?.trim();
+    const legacyEnvName = `${provider.toUpperCase().replace(/-/g, '_')}_API_KEY`;
+    return !!(process.env[envName]?.trim() || process.env[legacyEnvName]?.trim());
   }
 }
 
