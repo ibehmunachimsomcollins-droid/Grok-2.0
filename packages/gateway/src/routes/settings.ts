@@ -36,7 +36,6 @@ import { getMigrationStatus } from '../paths/migration.js';
 import { getLlmSemaphore } from '../services/llm/semaphore.js';
 import { DEFAULT_MAX_LLM_CONCURRENCY } from '../config/defaults.js';
 import {
-  hasApiKey,
   getEnvConfiguredProviderIds,
   API_KEY_PREFIX,
   DEFAULT_PROVIDER_KEY,
