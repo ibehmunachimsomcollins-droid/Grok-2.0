@@ -6,7 +6,6 @@ import { SuggestionChips } from '../components/SuggestionChips';
 import { MemoryCards } from '../components/MemoryCards';
 import { ContextBar } from '../components/ContextBar';
 import { ContextDetailModal } from '../components/ContextDetailModal';
-import { WorkspaceSelector } from '../components/WorkspaceSelector';
 import { useChatStore } from '../hooks/useChatStore';
 import { ExecutionSecurityPanel } from '../components/ExecutionSecurityPanel';
 import { ToolCallLimitPanel } from '../components/ToolCallLimitPanel';
@@ -76,7 +75,6 @@ export function ChatPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<ChatInputHandle>(null);
-  const [showProviderMenu, setShowProviderMenu] = useState(false);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
   const [providerNames, setProviderNames] = useState<Record<string, string>>({});
@@ -102,16 +100,6 @@ export function ChatPage() {
   const { subscribe } = useGateway();
 
   // Personal starters moved to ChatStarterPrompts
-
-  // Close dropdowns on Escape key
-  useEffect(() => {
-    if (!showProviderMenu) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowProviderMenu(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [showProviderMenu]);
 
   // WS subscription for real-time channel message updates in channel mode
   useEffect(() => {
@@ -326,37 +314,6 @@ export function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingContent, progressEvents, suggestions, extractedMemories, channelMessages]);
 
-  // Group models by provider (only configured providers)
-  const modelsByProvider = models.reduce<Record<string, ModelInfo[]>>((acc, m) => {
-    // Only include models from configured providers
-    if (!configuredProviders.includes(m.provider)) return acc;
-    if (!acc[m.provider]) acc[m.provider] = [];
-    acc[m.provider]!.push(m);
-    return acc;
-  }, {});
-  // Ensure CLI providers appear in dropdown even without model entries
-  for (const pid of configuredProviders) {
-    if (pid.startsWith('cli-') && !modelsByProvider[pid]) {
-      modelsByProvider[pid] = [];
-    }
-  }
-
-  // Update model when provider changes
-  const handleProviderChange = (newProvider: string) => {
-    setProvider(newProvider);
-    // CLI and bridge providers don't have model selection — set empty model
-    if (newProvider.startsWith('cli-') || newProvider.startsWith('bridge-')) {
-      setModel('default');
-    } else {
-      const providerModels = modelsByProvider[newProvider];
-      if (providerModels && providerModels.length > 0) {
-        const recommended = providerModels.find((m) => m.recommended);
-        setModel(recommended?.id ?? providerModels[0]!.id);
-      }
-    }
-    setShowProviderMenu(false);
-  };
-
   const handleNewChat = () => {
     // Create a new session — saves current conversation to session map
     createSession();
@@ -553,245 +510,22 @@ export function ChatPage() {
               <p className="text-sm text-text-muted dark:text-dark-text-muted">
                 {isChannelMode ? (
                   `${activeConv?.channelSenderName ? `with ${activeConv.channelSenderName} · ` : ''}Messages go to ${activeConv?.channelPlatform ?? 'channel'}`
-                ) : currentAgent ? (
-                  `Using ${currentProviderName} / ${model}`
                 ) : (
-                  'Talk to your AI assistant'
+                  'Your AI assistant'
                 )}
               </p>
             </div>
 
-            {/* Workspace Selector */}
-            <WorkspaceSelector
-              selectedWorkspaceId={workspaceId}
-              onWorkspaceChange={setWorkspaceId}
-            />
-
-            {/* Provider/Model Selector */}
-            <div className="relative">
-              <button
-                onClick={() => setShowProviderMenu(!showProviderMenu)}
-                disabled={isLoadingModels}
-                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary transition-colors disabled:opacity-50"
-              >
-                {isLoadingModels ? (
-                  <span className="text-text-muted dark:text-dark-text-muted animate-pulse">
-                    Loading...
-                  </span>
-                ) : (
-                  <>
-                    <span className="font-medium text-text-primary dark:text-dark-text-primary">
-                      {currentProviderName}
-                    </span>
-                    {/* CLI and bridge providers don't have model selection */}
-                    {!provider.startsWith('cli-') && !provider.startsWith('bridge-') && (
-                      <span className="text-text-muted dark:text-dark-text-muted">/ {model}</span>
-                    )}
-                    {provider.startsWith('bridge-') && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-accent/10 text-accent">
-                        <Bot className="w-3 h-3" />
-                        {provider.replace('bridge-', '').toUpperCase()}
-                      </span>
-                    )}
-                  </>
-                )}
-                <svg
-                  className={`w-4 h-4 text-text-muted transition-transform ${showProviderMenu ? 'rotate-180' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 9l-7 7-7-7"
-                  />
-                </svg>
-              </button>
-
-              {/* Dropdown Menu — API / Bridge grouped */}
-              {showProviderMenu &&
-                (() => {
-                  const isBridgeProv = (pid: string) => {
-                    const name = providerNames[pid] ?? pid;
-                    return (
-                      pid.startsWith('bridge-') ||
-                      pid.startsWith('cli-') ||
-                      name.toLowerCase().startsWith('bridge-')
-                    );
-                  };
-                  const apiEntries = Object.entries(modelsByProvider).filter(
-                    ([pid]) => !isBridgeProv(pid)
-                  );
-                  const bridgeEntries = Object.entries(modelsByProvider).filter(([pid]) =>
-                    isBridgeProv(pid)
-                  );
-
-                  return (
-                    <div className="absolute top-full left-0 mt-1 w-full sm:w-80 max-w-[90vw] bg-bg-primary dark:bg-dark-bg-primary border border-border dark:border-dark-border rounded-lg shadow-lg dark:shadow-black/50 z-50 max-h-96 overflow-y-auto">
-                      {configuredProviders.length === 0 ? (
-                        <div className="p-4 text-center">
-                          <p className="text-sm text-text-muted dark:text-dark-text-muted">
-                            No providers available on the server yet.
-                          </p>
-                        </div>
-                      ) : (
-                        <>
-                          {/* API Section */}
-                          <div className="border-b border-border dark:border-dark-border">
-                            <div className="px-3 py-1.5 text-[10px] font-semibold text-text-muted dark:text-dark-text-muted uppercase tracking-wider bg-bg-secondary/50 dark:bg-dark-bg-secondary/50">
-                              API — Context Inject
-                            </div>
-                            {apiEntries.length > 0 ? (
-                              apiEntries.map(([providerId, providerModels]) => (
-                                <div key={providerId}>
-                                  <div
-                                    className={`px-3 py-2 text-sm font-medium cursor-pointer hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary ${
-                                      provider === providerId
-                                        ? 'bg-primary/10 text-primary'
-                                        : 'text-text-primary dark:text-dark-text-primary'
-                                    }`}
-                                    onClick={() => handleProviderChange(providerId)}
-                                  >
-                                    {providerNames[providerId] ?? providerId}
-                                  </div>
-                                  {provider === providerId && providerModels.length > 0 && (
-                                    <div className="px-2 pb-2">
-                                      {providerModels.map((m) => (
-                                        <button
-                                          key={m.id}
-                                          onClick={() => {
-                                            setModel(m.id);
-                                            setShowProviderMenu(false);
-                                          }}
-                                          className={`w-full text-left px-2 py-1.5 text-xs rounded ${
-                                            model === m.id
-                                              ? 'bg-primary text-white'
-                                              : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
-                                          }`}
-                                        >
-                                          <div className="flex items-center justify-between">
-                                            <span>{m.name}</span>
-                                            {m.recommended && (
-                                              <span className="text-[10px] opacity-70">
-                                                Recommended
-                                              </span>
-                                            )}
-                                          </div>
-                                          {m.description && (
-                                            <p className="text-[10px] opacity-60 mt-0.5 line-clamp-1">
-                                              {m.description}
-                                            </p>
-                                          )}
-                                        </button>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              ))
-                            ) : (
-                              <div className="px-3 py-2.5 text-xs text-text-muted dark:text-dark-text-muted">
-                                No API providers available on the server yet.
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Bridge Section */}
-                          {bridgeEntries.length > 0 && (
-                            <div>
-                              <div className="px-3 py-1.5 text-[10px] font-semibold text-text-muted dark:text-dark-text-muted uppercase tracking-wider bg-bg-secondary/50 dark:bg-dark-bg-secondary/50">
-                                Bridge — CLI Spawn
-                              </div>
-                              {bridgeEntries.map(([providerId, providerModels]) => (
-                                <div key={providerId}>
-                                  <div
-                                    className={`px-3 py-2 text-sm font-medium cursor-pointer hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary ${
-                                      provider === providerId
-                                        ? 'bg-primary/10 text-primary'
-                                        : 'text-text-primary dark:text-dark-text-primary'
-                                    }`}
-                                    onClick={() => handleProviderChange(providerId)}
-                                  >
-                                    {providerNames[providerId] ?? providerId}
-                                  </div>
-                                  {provider === providerId && providerModels.length > 0 && (
-                                    <div className="px-2 pb-2">
-                                      {providerModels.map((m) => (
-                                        <button
-                                          key={m.id}
-                                          onClick={() => {
-                                            setModel(m.id);
-                                            setShowProviderMenu(false);
-                                          }}
-                                          className={`w-full text-left px-2 py-1.5 text-xs rounded ${
-                                            model === m.id
-                                              ? 'bg-primary text-white'
-                                              : 'text-text-secondary dark:text-dark-text-secondary hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
-                                          }`}
-                                        >
-                                          <div className="flex items-center justify-between">
-                                            <span>{m.name}</span>
-                                          </div>
-                                        </button>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  );
-                })()}
-            </div>
           </div>
 
-          {/* Right-side actions */}
-          <div className="flex items-center gap-2">
-            {/* Timeline toggle */}
-            <button
-              onClick={() => setTimelineMode(!timelineMode)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border transition-colors ${
-                timelineMode
-                  ? 'bg-primary/10 border-primary/30 text-primary'
-                  : 'border-border dark:border-dark-border text-text-muted dark:text-dark-text-muted hover:bg-bg-tertiary dark:hover:bg-dark-bg-tertiary'
-              }"
-              title="Toggle timeline view"
-            >
-              <span
-                className={`w-8 h-4 rounded-full relative transition-colors ${
-                  timelineMode ? 'bg-primary' : 'bg-bg-tertiary dark:bg-dark-bg-tertiary'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 w-3 h-3 rounded-full bg-white dark:bg-dark-text-secondary shadow transition-transform ${
-                    timelineMode ? 'left-4' : 'left-0.5'
-                  }`}
-                />
-              </span>
-              <span>Timeline</span>
-            </button>
-
-            {/* New Chat button */}
-            <button
-              onClick={handleNewChat}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary hover:bg-primary-dark rounded-lg transition-colors"
-              title="Start a new chat"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-              New Chat
-            </button>
-          </div>
+          {/* Start a fresh conversation */}
+          <button
+            onClick={handleNewChat}
+            className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-100 transition hover:bg-white/10"
+            title="Start a new chat"
+          >
+            + New chat
+          </button>
         </header>
 
         {/* Session tabs — visible when multiple sessions are open */}
@@ -906,11 +640,6 @@ export function ChatPage() {
             lastCompactionSummary={lastCompactionSummary}
             onDismissSummary={clearLastCompactionSummary}
           />
-        )}
-
-        {/* Click outside to close menu */}
-        {showProviderMenu && (
-          <div className="fixed inset-0 z-40" onClick={() => setShowProviderMenu(false)} />
         )}
 
         {/* Channel mode message list */}
