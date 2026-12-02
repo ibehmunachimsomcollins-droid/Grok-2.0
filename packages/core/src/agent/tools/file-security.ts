@@ -118,13 +118,20 @@ export async function isPathAllowedAsync(
     const allowedPaths = getAllowedPaths(workspaceDir);
 
     for (const allowed of allowedPaths) {
-      const resolvedAllowed = path.resolve(allowed);
+      // Resolve the allow-list entry through the filesystem too. On Windows,
+      // realpath(target) may return an 8.3 path (RUNNER~1) while path.resolve
+      // leaves the long USERPROFILE path; comparing those strings denies a
+      // legitimate workspace path.
+      let resolvedAllowed: string;
+      try {
+        resolvedAllowed = await fs.realpath(allowed);
+      } catch {
+        resolvedAllowed = path.resolve(allowed);
+      }
 
-      // Normalize separators for cross-platform comparison (Windows backslash → forward slash)
+      // Normalize separators and case for Windows' case-insensitive paths.
       const normalizedPath = resolvedPath.replace(/\\/g, '/');
       const normalizedAllowed = resolvedAllowed.replace(/\\/g, '/');
-      // Windows paths are case-insensitive; realpath can return a differently
-      // cased (or 8.3 short-name) path than path.resolve on the allow-list.
       const comparablePath = process.platform === 'win32' ? normalizedPath.toLowerCase() : normalizedPath;
       const comparableAllowed =
         process.platform === 'win32' ? normalizedAllowed.toLowerCase() : normalizedAllowed;
