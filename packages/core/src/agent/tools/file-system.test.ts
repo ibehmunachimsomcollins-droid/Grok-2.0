@@ -251,7 +251,10 @@ describe('Path traversal prevention', () => {
   });
 
   it('blocks symlink escape (realpath resolves outside workspace)', async () => {
-    fsMock.realpath.mockResolvedValue('/etc/passwd');
+    const symlinkPath = path.resolve(WORKSPACE, 'symlink-to-etc');
+    fsMock.realpath.mockImplementation(async (p: string) =>
+      p === symlinkPath ? '/etc/passwd' : p
+    );
 
     const result = await readFileExecutor({ path: 'symlink-to-etc' }, ctx());
     expect(result.isError).toBe(true);
