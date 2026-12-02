@@ -503,7 +503,7 @@ export function ChatPage() {
                     {agentDisplayName}
                   </>
                 ) : (
-                  'Chat'
+                  'Grok 2.0'
                 )}
               </h2>
               <p className="text-sm text-text-muted dark:text-dark-text-muted">
@@ -652,10 +652,6 @@ export function ChatPage() {
                 show
                 onSend={sendMessage}
                 onDraftQuestions={(text) => chatInputRef.current?.setValue(text)}
-                isLoadingModels={isLoadingModels}
-                configuredProviders={configuredProviders}
-                currentProviderName={currentProviderName}
-                model={model}
               />
             ) : (
               <>
