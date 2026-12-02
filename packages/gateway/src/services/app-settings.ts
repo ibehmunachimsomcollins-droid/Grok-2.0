@@ -86,8 +86,11 @@ export async function getApiKey(provider: string): Promise<string | undefined> {
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
   const configured = new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
-  for (const provider of getAvailableProviders()) {
-    if (getEnvironmentApiKey(provider)) configured.add(provider);
+  for (const entry of getAvailableProviders()) {
+    // Provider catalogs expose descriptors; tolerate string IDs for older
+    // adapters and test doubles.
+    const provider = typeof entry === 'string' ? entry : entry.id;
+    if (provider && getEnvironmentApiKey(provider)) configured.add(provider);
   }
   return configured;
 }
