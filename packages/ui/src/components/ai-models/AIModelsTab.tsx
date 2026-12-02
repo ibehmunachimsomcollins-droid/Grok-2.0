@@ -94,7 +94,7 @@ export function AIModelsTab() {
   // Filter models
   const filteredModels = useMemo(() => {
     return models.filter((model) => {
-      // Configured filter (API key set) - most important filter
+      // Configured filter (provider has server-side credentials) - most important filter
       if (showConfiguredOnly && !model.isConfigured) {
         return false;
       }
@@ -300,18 +300,13 @@ export function AIModelsTab() {
   };
 
   // Handle add local provider from template
-  const handleAddLocalProvider = async (
-    template: LocalProviderTemplate,
-    customUrl?: string,
-    customApiKey?: string
-  ) => {
+  const handleAddLocalProvider = async (template: LocalProviderTemplate, customUrl?: string) => {
     setError(null);
     try {
       const data = await localProvidersApi.create({
         name: template.name,
         providerType: template.providerType,
         baseUrl: customUrl || template.baseUrl,
-        apiKey: customApiKey || undefined,
         discoveryEndpoint: template.discoveryEndpoint,
       });
       setSuccess(`Added ${template.name} provider. Discovering models...`);
@@ -616,7 +611,7 @@ export function AIModelsTab() {
             ))}
           </select>
 
-          {/* Configured only toggle (API key set) */}
+          {/* Configured only toggle (provider has server-side credentials) */}
           <button
             onClick={() => setShowConfiguredOnly(!showConfiguredOnly)}
             className={`px-3 py-2 text-sm rounded-lg border transition-colors ${
@@ -624,7 +619,7 @@ export function AIModelsTab() {
                 ? 'bg-success text-white border-success'
                 : 'bg-bg-tertiary dark:bg-dark-bg-tertiary border-border dark:border-dark-border text-text-primary dark:text-dark-text-primary'
             }`}
-            title="Show only models with API keys configured"
+            title="Show only models from providers with server-side credentials"
           >
             Configured
           </button>
@@ -758,7 +753,7 @@ export function AIModelsTab() {
                       </span>
                     ) : (
                       <span className="flex-shrink-0 px-2 py-0.5 text-xs rounded bg-bg-tertiary dark:bg-dark-bg-tertiary text-text-muted">
-                        No key
+                        Not configured
                       </span>
                     )}
                   </div>
@@ -790,9 +785,9 @@ export function AIModelsTab() {
         <div className="text-center py-12">
           <p className="text-text-muted dark:text-dark-text-muted">
             {models.length === 0
-              ? 'No models available. Add API keys in the API Keys tab.'
+              ? 'No models available yet.'
               : showConfiguredOnly
-                ? 'No configured models. Add API keys in the API Keys tab or turn off the "Configured" filter to see all models.'
+                ? 'No configured models. Turn off the "Configured" filter to see all models.'
                 : 'No models match your filters.'}
           </p>
         </div>

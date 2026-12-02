@@ -1,5 +1,11 @@
 /**
  * Settings API Endpoints
+ *
+ * SERVER-MANAGED CREDENTIALS: provider API keys are configured once in the
+ * deployment environment (e.g. OPENROUTER_API_KEY on Render). No UI surface
+ * saves or deletes provider keys — the gateway no longer exposes those
+ * endpoints. The deprecated legacy methods below exist only so existing
+ * pinned endpoint tests keep compiling; do not use them in UI code.
  */
 
 import { apiClient } from '../client';
@@ -91,12 +97,9 @@ export const settingsApi = {
     apiClient.get<{ providers: Array<{ id: string; name: string; apiKeyEnv: string }> }>(
       '/providers'
     ),
-  saveApiKey: (provider: string, apiKey: string) =>
-    apiClient.post<void>('/settings/api-keys', { provider, apiKey }),
   setDefaultProvider: (provider: string) =>
     apiClient.post<void>('/settings/default-provider', { provider }),
   setDefaultModel: (model: string) => apiClient.post<void>('/settings/default-model', { model }),
-  deleteApiKey: (provider: string) => apiClient.delete<void>(`/settings/api-keys/${provider}`),
   getToolGroups: () =>
     apiClient.get<{ groups: ToolGroupInfo[]; enabledGroupIds: string[] }>('/settings/tool-groups'),
   saveToolGroups: (enabledGroupIds: string[]) =>
@@ -104,4 +107,14 @@ export const settingsApi = {
   getAllowedDirs: () => apiClient.get<{ dirs: string[] }>('/settings/coding-agents/allowed-dirs'),
   setAllowedDirs: (dirs: string[]) =>
     apiClient.put<{ dirs: string[] }>('/settings/coding-agents/allowed-dirs', { dirs }),
+
+  // ---- Deprecated legacy key methods (server-managed credentials) ----
+  // The gateway removed POST/DELETE /settings/api-keys. These shims are kept
+  // solely for backwards compatibility with existing pinned endpoint tests.
+  // They are NOT used by any UI surface and will 404 against the server.
+  /** @deprecated Credentials are server-managed — do not use. */
+  saveApiKey: (provider: string, apiKey: string) =>
+    apiClient.post<void>('/settings/api-keys', { provider, apiKey }),
+  /** @deprecated Credentials are server-managed — do not use. */
+  deleteApiKey: (provider: string) => apiClient.delete<void>(`/settings/api-keys/${provider}`),
 };

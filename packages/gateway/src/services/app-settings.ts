@@ -13,11 +13,22 @@
  *   - Coding-agent allowed working directories
  *   - Sandbox settings
  *   - Tool group enable/disable state
+ *
+ * SERVER-MANAGED CREDENTIALS: provider API keys are configured once in the
+ * deployment environment (e.g. OPENROUTER_API_KEY set in Render) and are
+ * never entered through the UI. Every credential helper below resolves a
+ * provider's key from the settings database first (legacy) and then from the
+ * server environment. Key values never leave the server.
  */
 
 import { sanitizeProviderName } from '../utils/common.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getDefaultModelForProvider, type ResolvedAuth } from '@ownpilot/core/agent';
+import {
+  getDefaultModelForProvider,
+  getAvailableProviders,
+  loadProviderConfig,
+  type ResolvedAuth,
+} from '@ownpilot/core/agent';
 import { DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import { DEFAULT_SANDBOX_SETTINGS } from '@ownpilot/core/workspace';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -45,28 +56,62 @@ const SANDBOX_SETTINGS_PREFIX = 'sandbox:';
 export const TOOL_GROUPS_KEY = 'tool_groups';
 
 // ============================================
-// Provider API keys
+// Provider API keys (server-managed)
 // ============================================
 
-/** Check if a provider has an API key configured (database only). */
-export async function hasApiKey(provider: string): Promise<boolean> {
-  const key = `${API_KEY_PREFIX}${provider}`;
-  return await settingsRepo.has(key);
+/** Resolve the name of the env var that holds a provider's API key. */
+function getProviderApiKeyEnv(provider: string): string | undefined {
+  return loadProviderConfig(provider)?.apiKeyEnv || undefined;
 }
 
-/** Get API key for a provider (database only). */
+/** True when the provider's API key is set in the server environment. */
+function isEnvConfigured(provider: string): boolean {
+  const envName = getProviderApiKeyEnv(provider);
+  return Boolean(envName && process.env[envName]);
+}
+
+/**
+ * IDs of every provider whose API key is configured in the server
+ * environment (e.g. OPENROUTER_API_KEY on Render). Synchronous and
+ * cache-backed — safe to call in hot paths. Never returns key values.
+ */
+export function getEnvConfiguredProviderIds(): string[] {
+  return getAvailableProviders().filter((id) => isEnvConfigured(id));
+}
+
+/**
+ * Check if a provider has an API key configured.
+ * True when a key exists in the settings database OR in the server
+ * environment (e.g. OPENROUTER_API_KEY).
+ */
+export async function hasApiKey(provider: string): Promise<boolean> {
+  const key = `${API_KEY_PREFIX}${provider}`;
+  if (await settingsRepo.has(key)) return true;
+  return isEnvConfigured(provider);
+}
+
+/**
+ * Get API key for a provider (database first, then the server environment).
+ * Server-side only — never expose the returned value to the browser.
+ */
 export async function getApiKey(provider: string): Promise<string | undefined> {
   const key = `${API_KEY_PREFIX}${provider}`;
-  return (await settingsRepo.get<string>(key)) ?? undefined;
+  const dbKey = (await settingsRepo.get<string>(key)) ?? undefined;
+  if (dbKey) return dbKey;
+  const envName = getProviderApiKeyEnv(provider);
+  return envName ? process.env[envName] || undefined : undefined;
 }
 
 /**
  * Get all configured provider IDs in one query (batch version of hasApiKey).
- * Returns a Set of provider IDs that have API keys configured.
+ * Union of database-stored keys and environment-configured providers, so a
+ * key set once in Render counts without any UI configuration.
  */
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  return new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
+  const ids = new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
+  for (const id of getEnvConfiguredProviderIds()) ids.add(id);
+  return ids;
 }
 
 /**
@@ -88,11 +133,15 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
 
 /**
  * Get the source of an API key.
- * Returns 'database' if key exists, null otherwise.
+ * Returns 'database' when stored in settings, 'environment' when set via a
+ * server env var (e.g. OPENROUTER_API_KEY on Render), null when unconfigured.
  */
-export async function getApiKeySource(provider: string): Promise<'database' | null> {
+export async function getApiKeySource(
+  provider: string
+): Promise<'database' | 'environment' | null> {
   const key = `${API_KEY_PREFIX}${provider}`;
-  return (await settingsRepo.has(key)) ? 'database' : null;
+  if (await settingsRepo.has(key)) return 'database';
+  return isEnvConfigured(provider) ? 'environment' : null;
 }
 
 /**
@@ -105,6 +154,9 @@ export async function getApiKeySource(provider: string): Promise<'database' | nu
  * - `{ method: 'session_token', value, expiresAt? }`
  * - `{ method: 'oauth2_device_code' | 'oauth2_pkce', value, refreshToken?, expiresAt?, scopes? }`
  * - `{ method: 'api_key', value }` (only if a caller wrote it explicitly)
+ *
+ * The legacy `api_key:<id>` fallback resolves through {@link getApiKey} and
+ * therefore also picks up server-managed environment credentials.
  */
 export async function getResolvedAuth(provider: string): Promise<ResolvedAuth | undefined> {
   const blob = await settingsRepo.get<string>(`${AUTH_PREFIX}${provider}`);
@@ -210,8 +262,10 @@ export async function deleteProviderOAuthOverride(provider: string): Promise<voi
 // ============================================
 
 /**
- * Get the default AI provider (database only, no hardcoded fallback).
- * Returns null if no provider is configured.
+ * Get the default AI provider (database first, no hardcoded fallback).
+ * Falls back to the first environment-configured provider (server-managed
+ * credentials), then the first database-stored key. Returns null if no
+ * provider is configured anywhere.
  */
 export async function getDefaultProvider(): Promise<string | null> {
   const savedProvider = await settingsRepo.get<string>(DEFAULT_PROVIDER_KEY);
@@ -234,6 +288,10 @@ export async function getDefaultProvider(): Promise<string | null> {
   if (firstSetting) {
     return firstSetting.key.replace(API_KEY_PREFIX, '');
   }
+
+  // Server-managed fallback: first provider whose key is in the environment.
+  const envConfigured = getEnvConfiguredProviderIds();
+  if (envConfigured.length > 0) return envConfigured[0]!;
 
   return null;
 }
@@ -281,13 +339,15 @@ export async function resolveDefaultProviderAndModel(
   return { provider: resolvedProvider, model: resolvedModel };
 }
 
-/** Check if demo mode (no providers configured). */
+/** Check if demo mode (no providers configured in database OR environment). */
 export async function isDemoModeFromSettings(): Promise<boolean> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
   if (apiKeySettings.length > 0) return false;
 
   const localProviders = await localProvidersRepo.listProviders();
   if (localProviders.some((p) => p.isEnabled)) return false;
+
+  if (getEnvConfiguredProviderIds().length > 0) return false;
 
   return true;
 }

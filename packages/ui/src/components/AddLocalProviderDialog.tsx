@@ -8,7 +8,7 @@ import type { LocalProviderTemplate } from '../api';
 
 interface AddLocalProviderDialogProps {
   templates: LocalProviderTemplate[];
-  onAdd: (template: LocalProviderTemplate, customUrl?: string, customApiKey?: string) => void;
+  onAdd: (template: LocalProviderTemplate, customUrl?: string) => void;
   onClose: () => void;
 }
 
@@ -19,12 +19,10 @@ interface AddLocalProviderDialogProps {
 export function AddLocalProviderDialog({ templates, onAdd, onClose }: AddLocalProviderDialogProps) {
   const [selectedTemplate, setSelectedTemplate] = useState<LocalProviderTemplate | null>(null);
   const [customUrl, setCustomUrl] = useState('');
-  const [customApiKey, setCustomApiKey] = useState('');
 
   const handleSelect = (template: LocalProviderTemplate) => {
     setSelectedTemplate(template);
     setCustomUrl(template.baseUrl);
-    setCustomApiKey('');
   };
 
   return (
@@ -102,20 +100,6 @@ export function AddLocalProviderDialog({ templates, onAdd, onClose }: AddLocalPr
                   className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary text-sm font-mono focus:outline-none focus:ring-2 focus:ring-success/50"
                 />
               </div>
-
-              {/* API Key (optional) */}
-              <div>
-                <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-1">
-                  API Key <span className="text-text-muted font-normal">(optional)</span>
-                </label>
-                <input
-                  type="password"
-                  value={customApiKey}
-                  onChange={(e) => setCustomApiKey(e.target.value)}
-                  placeholder="Leave empty if not required"
-                  className="w-full px-3 py-2 bg-bg-tertiary dark:bg-dark-bg-tertiary border border-border dark:border-dark-border rounded-lg text-text-primary dark:text-dark-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-success/50"
-                />
-              </div>
             </>
           )}
         </div>
@@ -129,7 +113,7 @@ export function AddLocalProviderDialog({ templates, onAdd, onClose }: AddLocalPr
               Cancel
             </button>
             <button
-              onClick={() => onAdd(selectedTemplate, customUrl, customApiKey)}
+              onClick={() => onAdd(selectedTemplate, customUrl)}
               className="px-4 py-2 text-sm bg-success text-white rounded-lg hover:bg-success/90 transition-colors flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
