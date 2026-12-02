@@ -132,7 +132,8 @@ export async function isPathAllowedAsync(
       // Normalize separators and case for Windows' case-insensitive paths.
       const normalizedPath = resolvedPath.replace(/\\/g, '/');
       const normalizedAllowed = resolvedAllowed.replace(/\\/g, '/');
-      const comparablePath = process.platform === 'win32' ? normalizedPath.toLowerCase() : normalizedPath;
+      const comparablePath =
+        process.platform === 'win32' ? normalizedPath.toLowerCase() : normalizedPath;
       const comparableAllowed =
         process.platform === 'win32' ? normalizedAllowed.toLowerCase() : normalizedAllowed;
 
