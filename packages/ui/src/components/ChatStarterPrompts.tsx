@@ -27,20 +27,12 @@ interface ChatStarterPromptsProps {
   show: boolean;
   onSend: (prompt: string) => void;
   onDraftQuestions: (text: string) => void;
-  isLoadingModels: boolean;
-  configuredProviders: string[];
-  currentProviderName: string;
-  model: string;
 }
 
 export function ChatStarterPrompts({
   show,
   onSend,
   onDraftQuestions,
-  isLoadingModels,
-  configuredProviders,
-  currentProviderName,
-  model,
 }: ChatStarterPromptsProps) {
   const [starterTab, setStarterTab] = useState<'personal' | 'examples'>('personal');
   const [personalStarters, setPersonalStarters] = useState<StarterPrompt[]>(() => {
@@ -204,18 +196,12 @@ export function ChatStarterPrompts({
       <div className="h-full flex items-center justify-center">
         <div className="text-center max-w-md">
           <h3 className="text-xl font-medium text-text-primary dark:text-dark-text-primary mb-2">
-            Welcome to OwnPilot
+            Hello!
           </h3>
 
-          {isLoadingModels ? (
-            <p className="text-text-muted dark:text-dark-text-muted mb-2">
-              Loading available providers...
-            </p>
-          ) : configuredProviders.length === 0 ? (
-            <NoProvidersMessage />
-          ) : (
-            <DefaultWelcome currentProviderName={currentProviderName} model={model} />
-          )}
+          <p className="mb-5 text-base text-text-muted dark:text-dark-text-muted">
+            How can I help you today?
+          </p>
 
           <StarterGrid
             starterTab={starterTab}
@@ -232,35 +218,6 @@ export function ChatStarterPrompts({
 }
 
 // ---- Sub-components ----
-
-function NoProvidersMessage() {
-  return (
-    <p className="text-text-muted dark:text-dark-text-muted mb-2">
-      No AI providers are available on the server yet. Ask your server operator to set a provider
-      API key environment variable (e.g. OPENROUTER_API_KEY), then reload.
-    </p>
-  );
-}
-
-function DefaultWelcome({
-  currentProviderName,
-  model,
-}: {
-  currentProviderName: string;
-  model: string;
-}) {
-  return (
-    <>
-      <p className="text-text-muted dark:text-dark-text-muted mb-2">
-        Start a conversation by typing a message below.
-      </p>
-      <p className="text-sm text-text-muted dark:text-dark-text-muted mb-4">
-        Currently using: <span className="font-medium text-primary">{currentProviderName}</span> /{' '}
-        <span className="font-mono">{model}</span>
-      </p>
-    </>
-  );
-}
 
 interface StarterGridProps {
   starterTab: 'personal' | 'examples';
