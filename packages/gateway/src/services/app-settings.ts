@@ -17,7 +17,12 @@
 
 import { sanitizeProviderName } from '../utils/common.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getDefaultModelForProvider, type ResolvedAuth } from '@ownpilot/core/agent';
+import {
+  getAvailableProviders,
+  getDefaultModelForProvider,
+  loadProviderConfig,
+  type ResolvedAuth,
+} from '@ownpilot/core/agent';
 import { DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import { DEFAULT_SANDBOX_SETTINGS } from '@ownpilot/core/workspace';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -48,25 +53,39 @@ export const TOOL_GROUPS_KEY = 'tool_groups';
 // Provider API keys
 // ============================================
 
-/** Check if a provider has an API key configured (database only). */
-export async function hasApiKey(provider: string): Promise<boolean> {
-  const key = `${API_KEY_PREFIX}${provider}`;
-  return await settingsRepo.has(key);
+/** Resolve the server-side environment variable declared by the provider catalog. */
+function getEnvironmentApiKey(provider: string): string | undefined {
+  const config = loadProviderConfig(provider);
+  const sanitizedProvider = sanitizeProviderName(provider);
+  const envName = config?.apiKeyEnv || (sanitizedProvider ? `${sanitizedProvider}_API_KEY` : '');
+  const value = envName ? process.env[envName] : undefined;
+  return value?.trim() || undefined;
 }
 
-/** Get API key for a provider (database only). */
+/** Check for a server-managed environment credential, then legacy database credential. */
+export async function hasApiKey(provider: string): Promise<boolean> {
+  if (getEnvironmentApiKey(provider)) return true;
+  return await settingsRepo.has(`${API_KEY_PREFIX}${provider}`);
+}
+
+/** Environment credentials take precedence over legacy database-stored credentials. */
 export async function getApiKey(provider: string): Promise<string | undefined> {
-  const key = `${API_KEY_PREFIX}${provider}`;
-  return (await settingsRepo.get<string>(key)) ?? undefined;
+  const environmentKey = getEnvironmentApiKey(provider);
+  if (environmentKey) return environmentKey;
+  return (await settingsRepo.get<string>(`${API_KEY_PREFIX}${provider}`)) ?? undefined;
 }
 
 /**
- * Get all configured provider IDs in one query (batch version of hasApiKey).
- * Returns a Set of provider IDs that have API keys configured.
+ * Return every provider configured through Render/server environment variables
+ * or the legacy settings store. Environment variables remain the source of truth.
  */
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  return new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
+  const configured = new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
+  for (const provider of getAvailableProviders()) {
+    if (getEnvironmentApiKey(provider)) configured.add(provider);
+  }
+  return configured;
 }
 
 /**
@@ -86,11 +105,11 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
   }
 }
 
-/**
- * Get the source of an API key.
- * Returns 'database' if key exists, null otherwise.
- */
-export async function getApiKeySource(provider: string): Promise<'database' | null> {
+/** Report whether credentials are supplied by the deployment or legacy settings storage. */
+export async function getApiKeySource(
+  provider: string
+): Promise<'environment' | 'database' | null> {
+  if (getEnvironmentApiKey(provider)) return 'environment';
   const key = `${API_KEY_PREFIX}${provider}`;
   return (await settingsRepo.has(key)) ? 'database' : null;
 }
@@ -229,13 +248,9 @@ export async function getDefaultProvider(): Promise<string | null> {
   const localDefault = await localProvidersRepo.getDefault('default');
   if (localDefault?.isEnabled) return localDefault.id;
 
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  const firstSetting = apiKeySettings[0];
-  if (firstSetting) {
-    return firstSetting.key.replace(API_KEY_PREFIX, '');
-  }
-
-  return null;
+  const configuredProviders = await getConfiguredProviderIds();
+  const firstConfigured = [...configuredProviders].sort()[0];
+  return firstConfigured ?? null;
 }
 
 /** Set the default AI provider. */
@@ -283,8 +298,7 @@ export async function resolveDefaultProviderAndModel(
 
 /** Check if demo mode (no providers configured). */
 export async function isDemoModeFromSettings(): Promise<boolean> {
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  if (apiKeySettings.length > 0) return false;
+  if ((await getConfiguredProviderIds()).size > 0) return false;
 
   const localProviders = await localProvidersRepo.listProviders();
   if (localProviders.some((p) => p.isEnabled)) return false;
