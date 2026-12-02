@@ -75,9 +75,9 @@ export function ChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<ChatInputHandle>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
-  const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
+  const [, setConfiguredProviders] = useState<string[]>([]);
   const [providerNames, setProviderNames] = useState<Record<string, string>>({});
-  const [isLoadingModels, setIsLoadingModels] = useState(true);
+  const [, setIsLoadingModels] = useState(true);
   const [currentAgent, setCurrentAgent] = useState<AgentDetail | null>(null);
   const [showContextDetail, setShowContextDetail] = useState(false);
   const [timelineMode, setTimelineMode] = useState(false);
@@ -467,8 +467,6 @@ export function ChatPage() {
       /* swallow — the bar reflects whatever the server returned */
     }
   };
-
-  const currentProviderName = providerNames[provider] ?? provider;
 
   // Extract agent display name (remove emoji if present)
   const agentDisplayName =
