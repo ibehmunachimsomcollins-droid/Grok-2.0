@@ -10,7 +10,6 @@
  */
 
 import { useState, useEffect } from 'react';
-import { STORAGE_KEYS } from '../constants/storage-keys';
 import {
   EXAMPLE_STARTERS,
   STARTER_MENU_TTL_MS,
@@ -325,7 +324,7 @@ function StarterGrid({
             <button
               key={`${item.source}-${item.label}`}
               onClick={() => onSend(item.prompt)}
-              className="flex items-start gap-3 px-3 py-3 text-left rounded-xl border border-border dark:border-dark-border hover:border-primary/40 dark:hover:border-primary/40 hover:bg-bg-secondary dark:hover:bg-bg-secondary transition-all group"
+              className="flex items-start gap-3 px-3 py-3 text-left rounded-xl border border-border dark:border-dark-border hover:border-primary/40 dark:hover:border-primary/40 hover:bg-bg-secondary dark:hover:bg-dark-bg-secondary transition-all group"
             >
               <span className="text-base shrink-0 mt-0.5">{item.icon}</span>
               <span className="min-w-0">
