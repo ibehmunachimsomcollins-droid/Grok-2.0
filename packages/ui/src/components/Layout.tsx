@@ -11,7 +11,6 @@ import { HeaderItemsProvider } from '../hooks/useHeaderItems';
 import { navGroups } from '../constants/nav-items';
 import { LayoutConfigProvider } from '../hooks/useLayoutConfig';
 import { HeaderItemsBar } from './HeaderItemsBar';
-import { FleetStatusIndicator } from './FleetStatusIndicator';
 
 const CustomizePage = lazy(() =>
   import('../pages/CustomizePage').then((m) => ({ default: m.CustomizePage }))
@@ -153,7 +152,6 @@ export function Layout() {
               <div className="flex-1" />
 
               <div className="flex items-center gap-2 shrink-0 ml-3">
-                <FleetStatusIndicator />
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${connectionStyle.color} ${connectionStyle.pulse ? 'animate-pulse' : ''}`}
                   title={connectionStyle.label}
