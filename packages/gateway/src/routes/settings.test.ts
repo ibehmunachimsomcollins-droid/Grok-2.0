@@ -3,6 +3,11 @@
  *
  * Integration tests for the settings API endpoints.
  * Mocks settingsRepo, localProvidersRepo, and core utilities.
+ *
+ * SERVER-MANAGED CREDENTIALS: there are no API-key write endpoints anymore.
+ * Provider keys come from the deployment environment (e.g. OPENROUTER_API_KEY
+ * set once in Render); the tests below pin that env-configured providers are
+ * reported as configured and that demo mode clears once any env key exists.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -39,10 +44,7 @@ vi.mock('@ownpilot/core/agent', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {
     ...original,
-    getAvailableProviders: vi.fn(() => [
-      { id: 'openai', name: 'OpenAI' },
-      { id: 'anthropic', name: 'Anthropic' },
-    ]),
+    getAvailableProviders: vi.fn(() => ['openai', 'anthropic']),
     getDefaultModelForProvider: vi.fn(() => ({ id: 'gpt-4' })),
   };
 });
@@ -124,6 +126,10 @@ describe('Settings Routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     app = createApp();
+    // Server-managed credentials: make env-based provider detection
+    // deterministic regardless of the host machine's environment.
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
   });
 
   afterEach(() => {
@@ -176,6 +182,21 @@ describe('Settings Routes', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.data.demoMode).toBe(true);
+    });
+
+    it('includes environment-configured providers (server-managed credentials)', async () => {
+      mockSettingsRepo.getByPrefix.mockResolvedValue([]);
+      mockLocalProvidersRepo.listProviders.mockResolvedValue([]);
+      mockSettingsRepo.get.mockResolvedValue(null);
+      // Key configured once in the deployment environment (e.g. Render)
+      process.env.OPENAI_API_KEY = 'sk-from-render';
+
+      const res = await app.request('/settings');
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.configuredProviders).toContain('openai');
+      expect(json.data.demoMode).toBe(false);
     });
   });
 
@@ -262,56 +283,6 @@ describe('Settings Routes', () => {
       });
 
       expect(res.status).toBe(400);
-    });
-  });
-
-  // ========================================================================
-  // POST /settings/api-keys
-  // ========================================================================
-
-  describe('POST /settings/api-keys', () => {
-    it('stores API key and sets env var', async () => {
-      const res = await app.request('/settings/api-keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'openai', apiKey: 'sk-test123' }),
-      });
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.data.provider).toBe('openai');
-      expect(json.data.configured).toBe(true);
-      expect(mockSettingsRepo.set).toHaveBeenCalledWith('api_key:openai', 'sk-test123');
-      expect(process.env.OPENAI_API_KEY).toBe('sk-test123');
-    });
-
-    it('returns 400 when provider or apiKey is missing', async () => {
-      const res = await app.request('/settings/api-keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'openai' }),
-      });
-
-      expect(res.status).toBe(400);
-    });
-  });
-
-  // ========================================================================
-  // DELETE /settings/api-keys/:provider
-  // ========================================================================
-
-  describe('DELETE /settings/api-keys/:provider', () => {
-    it('removes API key and env var', async () => {
-      process.env.OPENAI_API_KEY = 'sk-old';
-
-      const res = await app.request('/settings/api-keys/openai', { method: 'DELETE' });
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.data.provider).toBe('openai');
-      expect(json.data.configured).toBe(false);
-      expect(mockSettingsRepo.delete).toHaveBeenCalledWith('api_key:openai');
-      expect(process.env.OPENAI_API_KEY).toBeUndefined();
     });
   });
 
@@ -478,6 +449,16 @@ describe('Settings Routes', () => {
       expect(mockSettingsRepo.has).toHaveBeenCalledWith('api_key:openai');
     });
 
+    it('hasApiKey is true when the key only exists in the server environment', async () => {
+      const { hasApiKey } = await import('./settings.js');
+      mockSettingsRepo.has.mockResolvedValueOnce(false);
+      process.env.OPENAI_API_KEY = 'sk-from-render';
+
+      const result = await hasApiKey('openai');
+
+      expect(result).toBe(true);
+    });
+
     it('should test getApiKey', async () => {
       const { getApiKey } = await import('./settings.js');
       mockSettingsRepo.get.mockResolvedValueOnce('secret-key');
@@ -497,6 +478,16 @@ describe('Settings Routes', () => {
       expect(result).toBeUndefined();
     });
 
+    it('getApiKey falls back to the server environment variable', async () => {
+      const { getApiKey } = await import('./settings.js');
+      mockSettingsRepo.get.mockResolvedValueOnce(null);
+      process.env.OPENAI_API_KEY = 'sk-from-render';
+
+      const result = await getApiKey('openai');
+
+      expect(result).toBe('sk-from-render');
+    });
+
     it('should test getConfiguredProviderIds', async () => {
       const { getConfiguredProviderIds } = await import('./settings.js');
       mockSettingsRepo.getByPrefix.mockResolvedValueOnce([
@@ -508,6 +499,16 @@ describe('Settings Routes', () => {
 
       expect(result).toContain('openai');
       expect(result).toContain('anthropic');
+    });
+
+    it('getConfiguredProviderIds includes environment-configured providers', async () => {
+      const { getConfiguredProviderIds } = await import('./settings.js');
+      mockSettingsRepo.getByPrefix.mockResolvedValueOnce([]);
+      process.env.OPENAI_API_KEY = 'sk-from-render';
+
+      const result = await getConfiguredProviderIds();
+
+      expect(result).toContain('openai');
     });
 
     it('should test loadApiKeysToEnvironment', async () => {
@@ -590,6 +591,18 @@ describe('Settings Routes', () => {
       expect(result).toBe('anthropic');
     });
 
+    it('falls back to an environment-configured provider (server-managed)', async () => {
+      const { getDefaultProvider } = await import('./settings.js');
+      mockSettingsRepo.get.mockResolvedValueOnce(null); // no saved provider
+      mockLocalProvidersRepo.getDefault.mockResolvedValueOnce(null);
+      mockSettingsRepo.getByPrefix.mockResolvedValueOnce([]); // no DB keys
+      process.env.OPENAI_API_KEY = 'sk-from-render';
+
+      const result = await getDefaultProvider();
+
+      expect(result).toBe('openai');
+    });
+
     it('returns null when no providers configured', async () => {
       const { getDefaultProvider } = await import('./settings.js');
       mockSettingsRepo.get.mockResolvedValueOnce(null);
@@ -666,7 +679,6 @@ describe('Settings Routes', () => {
 
     it('returns null when no provider and no saved model', async () => {
       const { getDefaultModel } = await import('./settings.js');
-      mockSettingsRepo.get.mockResolvedValueOnce(null); // no saved model
       // getDefaultProvider returns null:
       mockSettingsRepo.get.mockResolvedValueOnce(null);
       mockLocalProvidersRepo.getDefault.mockResolvedValueOnce(null);
@@ -743,6 +755,17 @@ describe('Settings Routes', () => {
       expect(result).toBe(false);
     });
 
+    it('returns false when a provider key is configured in the environment', async () => {
+      const { isDemoModeFromSettings } = await import('./settings.js');
+      mockSettingsRepo.getByPrefix.mockResolvedValueOnce([]);
+      mockLocalProvidersRepo.listProviders.mockResolvedValueOnce([]);
+      process.env.OPENAI_API_KEY = 'sk-from-render';
+
+      const result = await isDemoModeFromSettings();
+
+      expect(result).toBe(false);
+    });
+
     it('returns true when nothing is configured', async () => {
       const { isDemoModeFromSettings } = await import('./settings.js');
       mockSettingsRepo.getByPrefix.mockResolvedValueOnce([]);
@@ -778,6 +801,16 @@ describe('Settings Routes', () => {
       const result = await getApiKeySource('openai');
 
       expect(result).toBe('database');
+    });
+
+    it('returns "environment" when the key is set via a server env var', async () => {
+      const { getApiKeySource } = await import('./settings.js');
+      mockSettingsRepo.has.mockResolvedValueOnce(false);
+      process.env.OPENAI_API_KEY = 'sk-from-render';
+
+      const result = await getApiKeySource('openai');
+
+      expect(result).toBe('environment');
     });
 
     it('returns null when key does not exist', async () => {
@@ -868,7 +901,7 @@ describe('Settings Routes', () => {
 
       const settings = await getSandboxSettings();
 
-      expect(settings.allowedImages).toEqual([]);
+      expect(settings.allowedImages).toEqual([]); // default
     });
   });
 
@@ -930,24 +963,6 @@ describe('Settings Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: 'a'.repeat(129) }),
-      });
-
-      expect(res.status).toBe(400);
-      const json = await res.json();
-      expect(json.error.message).toContain('Validation failed');
-    });
-  });
-
-  // ========================================================================
-  // POST /settings/api-keys — validation
-  // ========================================================================
-
-  describe('POST /settings/api-keys - validation', () => {
-    it('returns 400 when provider name is too long', async () => {
-      const res = await app.request('/settings/api-keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'x'.repeat(101), apiKey: 'key' }),
       });
 
       expect(res.status).toBe(400);
