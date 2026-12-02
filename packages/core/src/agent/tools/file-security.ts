@@ -123,11 +123,16 @@ export async function isPathAllowedAsync(
       // Normalize separators for cross-platform comparison (Windows backslash → forward slash)
       const normalizedPath = resolvedPath.replace(/\\/g, '/');
       const normalizedAllowed = resolvedAllowed.replace(/\\/g, '/');
+      // Windows paths are case-insensitive; realpath can return a differently
+      // cased (or 8.3 short-name) path than path.resolve on the allow-list.
+      const comparablePath = process.platform === 'win32' ? normalizedPath.toLowerCase() : normalizedPath;
+      const comparableAllowed =
+        process.platform === 'win32' ? normalizedAllowed.toLowerCase() : normalizedAllowed;
 
       // Check exact match or proper subdirectory (with forward slash separator)
       if (
-        normalizedPath === normalizedAllowed ||
-        normalizedPath.startsWith(normalizedAllowed + '/')
+        comparablePath === comparableAllowed ||
+        comparablePath.startsWith(comparableAllowed + '/')
       ) {
         return true;
       }
