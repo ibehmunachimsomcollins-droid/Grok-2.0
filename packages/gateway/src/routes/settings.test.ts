@@ -266,56 +266,6 @@ describe('Settings Routes', () => {
   });
 
   // ========================================================================
-  // POST /settings/api-keys
-  // ========================================================================
-
-  describe('POST /settings/api-keys', () => {
-    it('stores API key and sets env var', async () => {
-      const res = await app.request('/settings/api-keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'openai', apiKey: 'sk-test123' }),
-      });
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.data.provider).toBe('openai');
-      expect(json.data.configured).toBe(true);
-      expect(mockSettingsRepo.set).toHaveBeenCalledWith('api_key:openai', 'sk-test123');
-      expect(process.env.OPENAI_API_KEY).toBe('sk-test123');
-    });
-
-    it('returns 400 when provider or apiKey is missing', async () => {
-      const res = await app.request('/settings/api-keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'openai' }),
-      });
-
-      expect(res.status).toBe(400);
-    });
-  });
-
-  // ========================================================================
-  // DELETE /settings/api-keys/:provider
-  // ========================================================================
-
-  describe('DELETE /settings/api-keys/:provider', () => {
-    it('removes API key and env var', async () => {
-      process.env.OPENAI_API_KEY = 'sk-old';
-
-      const res = await app.request('/settings/api-keys/openai', { method: 'DELETE' });
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.data.provider).toBe('openai');
-      expect(json.data.configured).toBe(false);
-      expect(mockSettingsRepo.delete).toHaveBeenCalledWith('api_key:openai');
-      expect(process.env.OPENAI_API_KEY).toBeUndefined();
-    });
-  });
-
-  // ========================================================================
   // GET /settings/sandbox
   // ========================================================================
 
@@ -930,24 +880,6 @@ describe('Settings Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: 'a'.repeat(129) }),
-      });
-
-      expect(res.status).toBe(400);
-      const json = await res.json();
-      expect(json.error.message).toContain('Validation failed');
-    });
-  });
-
-  // ========================================================================
-  // POST /settings/api-keys — validation
-  // ========================================================================
-
-  describe('POST /settings/api-keys - validation', () => {
-    it('returns 400 when provider name is too long', async () => {
-      const res = await app.request('/settings/api-keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'x'.repeat(101), apiKey: 'key' }),
       });
 
       expect(res.status).toBe(400);

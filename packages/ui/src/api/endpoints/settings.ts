@@ -84,6 +84,12 @@ export const modelRoutingApi = {
 };
 
 // ---- Settings API ----
+//
+// Credentials are server-managed: API keys are configured once as backend
+// environment variables (e.g. OPENROUTER_API_KEY on Render) and are never
+// sent from or displayed in the browser. There is intentionally no
+// saveApiKey / deleteApiKey — users only choose which server-configured
+// provider/model to use via setDefaultProvider / setDefaultModel.
 
 export const settingsApi = {
   get: () => apiClient.get<SettingsData>('/settings'),
@@ -91,12 +97,9 @@ export const settingsApi = {
     apiClient.get<{ providers: Array<{ id: string; name: string; apiKeyEnv: string }> }>(
       '/providers'
     ),
-  saveApiKey: (provider: string, apiKey: string) =>
-    apiClient.post<void>('/settings/api-keys', { provider, apiKey }),
   setDefaultProvider: (provider: string) =>
     apiClient.post<void>('/settings/default-provider', { provider }),
   setDefaultModel: (model: string) => apiClient.post<void>('/settings/default-model', { model }),
-  deleteApiKey: (provider: string) => apiClient.delete<void>(`/settings/api-keys/${provider}`),
   getToolGroups: () =>
     apiClient.get<{ groups: ToolGroupInfo[]; enabledGroupIds: string[] }>('/settings/tool-groups'),
   saveToolGroups: (enabledGroupIds: string[]) =>
