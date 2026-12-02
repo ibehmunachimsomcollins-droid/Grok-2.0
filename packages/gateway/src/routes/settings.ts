@@ -7,11 +7,18 @@
  */
 
 import { Hono } from 'hono';
-import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from './helpers.js';
+import {
+  apiResponse,
+  apiError,
+  ERROR_CODES,
+  getErrorMessage,
+  sanitizeProviderName,
+} from './helpers.js';
 import {
   validateBody,
   setDefaultProviderSchema,
   setDefaultModelSchema,
+  setApiKeySchema,
   setAllowedDirsSchema,
   setToolGroupsSchema,
 } from '../middleware/validation.js';
@@ -33,8 +40,6 @@ import {
   setAllowedDirs,
   getSandboxSettings,
   setSandboxSetting,
-  hasApiKey,
-  getApiKeySource,
 } from '../services/app-settings.js';
 
 export const settingsRoutes = new Hono();
@@ -66,9 +71,9 @@ export {
  *   2. environment variables (Render env vars such as OPENROUTER_API_KEY —
  *      detected by reading each provider's catalog apiKeyEnv name)
  *
- * The UI never collects or stores keys, so this is the single source of
- * truth for "which providers are ready to use". Only provider IDs and a
- * boolean are ever exposed — never the credential values themselves.
+ * The UI never collects keys, so this is the single source of truth for
+ * "which providers are ready to use". Only provider IDs are ever exposed —
+ * never the credential values themselves.
  */
 async function getServerConfiguredProviderIds(): Promise<string[]> {
   const configured = new Set<string>();
@@ -177,6 +182,62 @@ settingsRoutes.post('/default-model', async (c) => {
       return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
+});
+
+/**
+ * Set API key for a provider
+ *
+ * LEGACY COMPATIBILITY: the web UI no longer collects or sends API keys —
+ * credentials are server-managed via environment variables (Render). This
+ * endpoint is retained for existing API/CLI consumers only.
+ */
+settingsRoutes.post('/api-keys', async (c) => {
+  try {
+    const body = validateBody(setApiKeySchema, await c.req.json());
+
+    const key = `${API_KEY_PREFIX}${body.provider}`;
+    await settingsRepo.set(key, body.apiKey);
+
+    const sanitizedProvider = sanitizeProviderName(body.provider);
+    if (sanitizedProvider) {
+      const envVarName = `${sanitizedProvider}_API_KEY`;
+      process.env[envVarName] = body.apiKey;
+    }
+
+    return apiResponse(c, {
+      provider: body.provider,
+      configured: true,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Validation failed:'))
+      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
+    return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
+  }
+});
+
+/**
+ * Delete API key for a provider
+ *
+ * LEGACY COMPATIBILITY: the web UI no longer manages API keys — credentials
+ * are server-managed via environment variables (Render). Retained for
+ * existing API/CLI consumers only.
+ */
+settingsRoutes.delete('/api-keys/:provider', async (c) => {
+  const provider = c.req.param('provider');
+
+  const key = `${API_KEY_PREFIX}${provider}`;
+  await settingsRepo.delete(key);
+
+  const sanitizedProvider = sanitizeProviderName(provider);
+  if (sanitizedProvider) {
+    const envVarName = `${sanitizedProvider}_API_KEY`;
+    delete process.env[envVarName];
+  }
+
+  return apiResponse(c, {
+    provider,
+    configured: false,
+  });
 });
 
 /**
