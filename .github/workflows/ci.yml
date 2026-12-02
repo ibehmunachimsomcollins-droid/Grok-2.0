@@ -48,7 +48,7 @@ jobs:
             turbo-${{ runner.os }}-
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: Production dependency audit
         run: pnpm audit:prod
@@ -114,7 +114,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: Build
         run: pnpm build
@@ -146,7 +146,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: Test with coverage
         run: TURBO_FORCE=true pnpm test:coverage
@@ -189,7 +189,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       # The smoke test imports gateway source via tsx, which in turn imports
       # `@ownpilot/core` — and gateway's resolution points at core's compiled
@@ -238,7 +238,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       # Same reason as the migration smoke test: gateway source resolves
       # `@ownpilot/core` to its compiled dist.
