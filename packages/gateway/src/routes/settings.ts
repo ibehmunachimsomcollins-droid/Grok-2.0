@@ -7,23 +7,16 @@
  */
 
 import { Hono } from 'hono';
-import {
-  apiResponse,
-  apiError,
-  ERROR_CODES,
-  getErrorMessage,
-  sanitizeProviderName,
-} from './helpers.js';
+import { apiResponse, apiError, ERROR_CODES, getErrorMessage } from './helpers.js';
 import {
   validateBody,
   setDefaultProviderSchema,
   setDefaultModelSchema,
-  setApiKeySchema,
   setAllowedDirsSchema,
   setToolGroupsSchema,
 } from '../middleware/validation.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getAvailableProviders } from '@ownpilot/core/agent';
+import { getAvailableProviders, getProviderConfig } from '@ownpilot/core/agent';
 import { isDockerAvailable } from '@ownpilot/core/sandbox';
 import { TOOL_GROUPS, DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -40,6 +33,8 @@ import {
   setAllowedDirs,
   getSandboxSettings,
   setSandboxSetting,
+  hasApiKey,
+  getApiKeySource,
 } from '../services/app-settings.js';
 
 export const settingsRoutes = new Hono();
@@ -65,11 +60,41 @@ export {
 } from '../services/app-settings.js';
 
 /**
+ * Compute the full set of providers whose credentials are available
+ * SERVER-SIDE. Credentials come from two sources:
+ *   1. database (`api_key:<provider>` settings rows, legacy path)
+ *   2. environment variables (Render env vars such as OPENROUTER_API_KEY —
+ *      detected by reading each provider's catalog apiKeyEnv name)
+ *
+ * The UI never collects or stores keys, so this is the single source of
+ * truth for "which providers are ready to use". Only provider IDs and a
+ * boolean are ever exposed — never the credential values themselves.
+ */
+async function getServerConfiguredProviderIds(): Promise<string[]> {
+  const configured = new Set<string>();
+
+  // Database-stored keys (legacy rows written before credentials moved server-side)
+  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
+  for (const setting of apiKeySettings) {
+    configured.add(setting.key.replace(API_KEY_PREFIX, ''));
+  }
+
+  // Environment variables (server-managed credentials, e.g. Render env vars)
+  for (const providerId of getAvailableProviders()) {
+    const envName = getProviderConfig(providerId)?.apiKeyEnv;
+    if (envName && process.env[envName]) {
+      configured.add(providerId);
+    }
+  }
+
+  return [...configured];
+}
+
+/**
  * Get current settings (without exposing actual keys)
  */
 settingsRoutes.get('/', async (c) => {
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  const configuredProviders = apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, ''));
+  const configuredProviders = await getServerConfiguredProviderIds();
 
   const localProviders = await localProvidersRepo.listProviders();
   const enabledLocalProviders = localProviders
@@ -152,54 +177,6 @@ settingsRoutes.post('/default-model', async (c) => {
       return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
     return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
   }
-});
-
-/**
- * Set API key for a provider
- */
-settingsRoutes.post('/api-keys', async (c) => {
-  try {
-    const body = validateBody(setApiKeySchema, await c.req.json());
-
-    const key = `${API_KEY_PREFIX}${body.provider}`;
-    await settingsRepo.set(key, body.apiKey);
-
-    const sanitizedProvider = sanitizeProviderName(body.provider);
-    if (sanitizedProvider) {
-      const envVarName = `${sanitizedProvider}_API_KEY`;
-      process.env[envVarName] = body.apiKey;
-    }
-
-    return apiResponse(c, {
-      provider: body.provider,
-      configured: true,
-    });
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith('Validation failed:'))
-      return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
-    return apiError(c, { code: ERROR_CODES.INTERNAL_ERROR, message: getErrorMessage(err) }, 500);
-  }
-});
-
-/**
- * Delete API key for a provider
- */
-settingsRoutes.delete('/api-keys/:provider', async (c) => {
-  const provider = c.req.param('provider');
-
-  const key = `${API_KEY_PREFIX}${provider}`;
-  await settingsRepo.delete(key);
-
-  const sanitizedProvider = sanitizeProviderName(provider);
-  if (sanitizedProvider) {
-    const envVarName = `${sanitizedProvider}_API_KEY`;
-    delete process.env[envVarName];
-  }
-
-  return apiResponse(c, {
-    provider,
-    configured: false,
-  });
 });
 
 /**
