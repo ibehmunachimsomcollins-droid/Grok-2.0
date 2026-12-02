@@ -41,7 +41,6 @@ export function Layout() {
   const isMobile = useIsMobile();
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isStatsPanelCollapsed, setIsStatsPanelCollapsed] = useState(true);
-  // PulseSlotGrid removed from header — available as widget in zone config
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isCustomizePanelOpen, setIsCustomizePanelOpen] = useState(false);
   const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
@@ -72,7 +71,6 @@ export function Layout() {
   }, [location.pathname, isMobile]);
 
   // Reset badges when navigating to their respective pages.
-  // /inbox redirects to /history, so the badge reset now keys off /history.
   useEffect(() => {
     if (location.pathname === '/history' || location.pathname.startsWith('/history/')) {
       setBadgeCounts((prev) => (prev.inbox === 0 ? prev : { ...prev, inbox: 0 }));
@@ -121,7 +119,6 @@ export function Layout() {
     <LayoutConfigProvider>
       <HeaderItemsProvider>
         <PinnedItemsProvider>
-          {/* Skip-to-content link — first focusable element for keyboard users */}
           <a
             href="#main-content"
             className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-bg-secondary dark:focus:bg-dark-bg-secondary focus:text-text-primary dark:focus:text-dark-text-primary focus:rounded-md focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary focus:text-sm focus:font-medium"
@@ -130,9 +127,7 @@ export function Layout() {
           </a>
 
           <div className="flex flex-col h-screen bg-bg-primary dark:bg-dark-bg-primary">
-            {/* Global Header Bar — 5 zones: Brand | Left | Center | Right | Settings */}
             <header className="relative h-12 flex items-center px-4 border-b border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary shrink-0 z-50">
-              {/* Zone 1: Brand (fixed) */}
               <div className="flex items-center gap-2 shrink-0">
                 {isMobile && (
                   <button
@@ -144,11 +139,10 @@ export function Layout() {
                   </button>
                 )}
                 <h1 className="font-semibold text-text-primary dark:text-dark-text-primary whitespace-nowrap text-sm">
-                  OwnPilot
+                  Grok
                 </h1>
               </div>
 
-              {/* Zones 2-4: Configurable header zones (desktop only) */}
               {!isMobile && (
                 <>
                   <div className="w-px h-5 bg-border dark:bg-dark-border mx-3 shrink-0" />
@@ -156,15 +150,9 @@ export function Layout() {
                 </>
               )}
 
-              {/* Spacer — pushes settings to far right */}
               <div className="flex-1" />
 
-              {/* Zone 5: Settings dropdown + status (fixed) */}
               <div className="flex items-center gap-2 shrink-0 ml-3">
-                {/* Fleet attention chip — only renders when Claws need
-                    intervention. Visible from every page so escalations and
-                    reflections don't get missed by an operator working in
-                    chat / workflows / settings. */}
                 <FleetStatusIndicator />
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${connectionStyle.color} ${connectionStyle.pulse ? 'animate-pulse' : ''}`}
@@ -212,9 +200,7 @@ export function Layout() {
               </div>
             </header>
 
-            {/* Body: sidebar + content + stats */}
             <div className="relative z-0 flex flex-1 overflow-hidden min-h-0">
-              {/* Backdrop (mobile only, when sidebar open) */}
               {isMobile && isMobileSidebarOpen && (
                 <div
                   className="fixed inset-0 bg-black/50 z-30"
@@ -235,14 +221,12 @@ export function Layout() {
                 badgeCounts={badgeCounts}
               />
 
-              {/* Customize Panel (persistent — survives route changes) */}
               {isCustomizePanelOpen && (
                 <Suspense fallback={null}>
                   <CustomizePage />
                 </Suspense>
               )}
 
-              {/* Main Content */}
               <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
                 <SecurityBanner />
                 <main
@@ -254,7 +238,6 @@ export function Layout() {
                 </main>
               </div>
 
-              {/* Right Sidebar - Stats or Detail Panel (desktop only) */}
               {!isMobile && (
                 <Suspense fallback={null}>
                   <StatsPanel
@@ -265,29 +248,24 @@ export function Layout() {
               )}
             </div>
 
-            {/* Realtime WS→UI wiring (invisible) */}
             <RealtimeBridge onBadgeUpdate={handleBadgeUpdate} />
 
-            {/* Floating mini chat widget (desktop only, hidden on ChatPage) */}
             {!isMobile && (
               <Suspense fallback={null}>
                 <MiniChat />
               </Suspense>
             )}
 
-            {/* Floating mini terminal widget (desktop only, hidden on CodingAgentsPage) */}
             {!isMobile && (
               <Suspense fallback={null}>
                 <MiniTerminal />
               </Suspense>
             )}
 
-            {/* Debug Drawer */}
             <Suspense fallback={null}>
               <DebugDrawer />
             </Suspense>
 
-            {/* Global Search Overlay */}
             {isSearchOpen && (
               <Suspense fallback={null}>
                 <GlobalSearchOverlay onClose={() => setIsSearchOpen(false)} />
