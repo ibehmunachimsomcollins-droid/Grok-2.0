@@ -114,12 +114,16 @@ export function Sidebar({
 
   // Config-driven section order: sections in array are shown, sorted by order
   const sidebarSections = layoutConfig.sidebar.sections;
-  const visibleSections = useMemo(
-    () => [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)]
-      .filter((section) => ['/', '/history', 'recents'].includes(section.id))
-      .sort((a, b) => a.order - b.order),
-    [sidebarSections]
-  );
+  const visibleSections = useMemo(() => {
+    const sections = [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)]
+      .filter((section) => ['/', '/history', 'recents'].includes(section.id));
+    for (const [order, id] of ['/', '/history', 'recents'].entries()) {
+      if (!sections.some((section) => section.id === id)) {
+        sections.push({ id, order, ...(id === 'recents' ? { style: 'accordion' as const } : {}) });
+      }
+    }
+    return sections.sort((a, b) => a.order - b.order);
+  }, [sidebarSections]);
 
   // Desktop sidebar width from config (mobile stays fixed w-64)
   const desktopWidthClass = SIDEBAR_WIDTH_VALUES[layoutConfig.sidebar.width]?.class ?? 'w-60';
