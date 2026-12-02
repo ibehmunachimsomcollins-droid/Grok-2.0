@@ -82,32 +82,6 @@ const HabitsPage = lazy(() =>
 const PomodoroPage = lazy(() =>
   import('./pages/PomodoroPage').then((m) => ({ default: m.PomodoroPage }))
 );
-const ConfigCenterPage = lazy(() =>
-  import('./pages/ConfigCenterPage').then((m) => ({ default: m.ConfigCenterPage }))
-);
-const ApiKeysPage = lazy(() =>
-  import('./pages/ApiKeysPage').then((m) => ({ default: m.ApiKeysPage }))
-);
-const ProvidersPage = lazy(() =>
-  import('./pages/ProvidersPage').then((m) => ({ default: m.ProvidersPage }))
-);
-const AIModelsPage = lazy(() =>
-  import('./pages/AIModelsPage').then((m) => ({ default: m.AIModelsPage }))
-);
-const ModelRoutingPage = lazy(() =>
-  import('./pages/ModelRoutingPage').then((m) => ({ default: m.ModelRoutingPage }))
-);
-const McpServersPage = lazy(() =>
-  import('./pages/McpServersPage').then((m) => ({ default: m.McpServersPage }))
-);
-const ConnectedAppsPage = lazy(() =>
-  import('./pages/ConnectedAppsPage').then((m) => ({ default: m.ConnectedAppsPage }))
-);
-
-
-// Retained lazy modules are intentionally unreachable in the simplified consumer UI.
-void [ConfigCenterPage, ApiKeysPage, ProvidersPage, AIModelsPage, ModelRoutingPage, CodingAgentSettingsPage, CliToolsSettingsPage, McpServersPage, ConnectedAppsPage, ToolGroupsPage, WorkflowToolSettingsPage, SystemPage, LayoutConfigPage];
-
 const ChannelsPage = lazy(() =>
   import('./pages/ChannelsPage').then((m) => ({ default: m.ChannelsPage }))
 );
@@ -120,32 +94,14 @@ const WorkflowEditorPage = lazy(() =>
 const WorkflowLogViewerPage = lazy(() =>
   import('./pages/WorkflowLogViewerPage').then((m) => ({ default: m.WorkflowLogViewerPage }))
 );
-const ToolGroupsPage = lazy(() =>
-  import('./pages/ToolGroupsPage').then((m) => ({ default: m.ToolGroupsPage }))
-);
 const WizardsPage = lazy(() =>
   import('./pages/WizardsPage').then((m) => ({ default: m.WizardsPage }))
 );
 const WizardRouter = lazy(() =>
   import('./pages/wizards/WizardRouter').then((m) => ({ default: m.WizardRouter }))
 );
-const WorkflowToolSettingsPage = lazy(() =>
-  import('./pages/WorkflowToolSettingsPage').then((m) => ({ default: m.WorkflowToolSettingsPage }))
-);
-const SystemPage = lazy(() =>
-  import('./pages/SystemPage').then((m) => ({ default: m.SystemPage }))
-);
-const LayoutConfigPage = lazy(() =>
-  import('./pages/LayoutConfigPage').then((m) => ({ default: m.LayoutConfigPage }))
-);
 const CodingAgentsPage = lazy(() =>
   import('./pages/CodingAgentsPage').then((m) => ({ default: m.CodingAgentsPage }))
-);
-const CodingAgentSettingsPage = lazy(() =>
-  import('./pages/CodingAgentSettingsPage').then((m) => ({ default: m.CodingAgentSettingsPage }))
-);
-const CliToolsSettingsPage = lazy(() =>
-  import('./pages/CliToolsSettingsPage').then((m) => ({ default: m.CliToolsSettingsPage }))
 );
 const ApprovalsPage = lazy(() =>
   import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage }))
