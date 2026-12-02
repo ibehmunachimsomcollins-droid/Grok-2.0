@@ -358,29 +358,13 @@ export function ChatPage() {
                   }}
                 />
 
-                {/* Streaming content and progress */}
-                {!timelineMode && (
-                  <StreamingResponseArea
-                    isLoading={isLoading}
-                    streamingContent={streamingContent}
-                    thinkingContent={thinkingContent}
-                    isThinking={isThinking}
-                    progressEvents={progressEvents}
-                  />
-                )}
-
-                {/* Timeline mode — full chronological event stream */}
-                {timelineMode && isLoading && (
-                  <div className="mt-4 p-4 bg-bg-secondary dark:bg-dark-bg-secondary rounded-lg border border-border dark:border-dark-border">
-                    <ChatTimeline
-                      events={progressEvents}
-                      isLoading={isLoading}
-                      streamingContent={streamingContent}
-                      isThinking={isThinking}
-                      thinkingContent={thinkingContent}
-                    />
-                  </div>
-                )}
+                <StreamingResponseArea
+                  isLoading={isLoading}
+                  streamingContent={streamingContent}
+                  thinkingContent={thinkingContent}
+                  isThinking={isThinking}
+                  progressEvents={progressEvents}
+                />
 
                 {!isLoading && extractedMemories.length > 0 && messages.length > 0 && (
                   <div className="px-4">
