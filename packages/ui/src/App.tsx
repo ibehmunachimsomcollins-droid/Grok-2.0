@@ -104,6 +104,10 @@ const ConnectedAppsPage = lazy(() =>
   import('./pages/ConnectedAppsPage').then((m) => ({ default: m.ConnectedAppsPage }))
 );
 
+
+// Retained lazy modules are intentionally unreachable in the simplified consumer UI.
+void [ConfigCenterPage, ApiKeysPage, ProvidersPage, AIModelsPage, ModelRoutingPage, CodingAgentSettingsPage, CliToolsSettingsPage, McpServersPage, ConnectedAppsPage, ToolGroupsPage, WorkflowToolSettingsPage, SystemPage, LayoutConfigPage];
+
 const ChannelsPage = lazy(() =>
   import('./pages/ChannelsPage').then((m) => ({ default: m.ChannelsPage }))
 );
