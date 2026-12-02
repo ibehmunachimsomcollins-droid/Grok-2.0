@@ -294,25 +294,25 @@ export function App() {
         <Route path="skills" element={page(<SkillsHubPage />)} />
         <Route path="skills/:id/edit" element={page(<SkillEditorPage />)} />
         <Route path="workspaces" element={page(<WorkspacesPage />)} />
-        <Route path="models" element={<Navigate to="/settings/ai-models" replace />} />
+        <Route path="models" element={<Navigate to="/" replace />} />
         <Route path="costs" element={page(<CostsPage />)} />
         <Route path="logs" element={page(<LogsPage />)} />
         <Route path="settings" element={page(<SettingsPage />)} />
-        <Route path="settings/config-center" element={page(<ConfigCenterPage />)} />
-        <Route path="settings/api-keys" element={page(<ApiKeysPage />)} />
-        <Route path="settings/providers" element={page(<ProvidersPage />)} />
-        <Route path="settings/ai-models" element={page(<AIModelsPage />)} />
-        <Route path="settings/coding-agents" element={page(<CodingAgentSettingsPage />)} />
-        <Route path="settings/cli-tools" element={page(<CliToolsSettingsPage />)} />
-        <Route path="settings/model-routing" element={page(<ModelRoutingPage />)} />
-        <Route path="settings/mcp-servers" element={page(<McpServersPage />)} />
-        <Route path="settings/connected-apps" element={page(<ConnectedAppsPage />)} />
-        <Route path="settings/tool-groups" element={page(<ToolGroupsPage />)} />
-        <Route path="settings/workflow-tools" element={page(<WorkflowToolSettingsPage />)} />
+        <Route path="settings/config-center" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/api-keys" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/providers" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/ai-models" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/coding-agents" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/cli-tools" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/model-routing" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/mcp-servers" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/connected-apps" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/tool-groups" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/workflow-tools" element={<Navigate to="/settings" replace />} />
         <Route path="settings/security" element={page(<SecurityPage />)} />
         <Route path="settings/security-scanner" element={page(<SecurityDashboardPage />)} />
-        <Route path="settings/system" element={page(<SystemPage />)} />
-        <Route path="settings/layout" element={page(<LayoutConfigPage />)} />
+        <Route path="settings/system" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/layout" element={<Navigate to="/settings" replace />} />
         <Route path="about" element={page(<AboutPage />)} />
         <Route path="tunnel" element={page(<TunnelPage />)} />
         <Route path="profile" element={page(<ProfilePage />)} />
