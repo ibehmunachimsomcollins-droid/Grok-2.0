@@ -1,13 +1,10 @@
 /**
  * Settings API Endpoints
  *
- * AI provider credentials are SERVER-MANAGED (Render environment variables
- * such as OPENROUTER_API_KEY). The UI only reads provider availability and
- * selects provider/model — it never collects, stores, or transmits API keys.
- *
- * saveApiKey/deleteApiKey are LEGACY client methods kept only for backward
- * compatibility with external API/CLI consumers of this package. No UI code
- * calls them; new code must not use them.
+ * SERVER-MANAGED CREDENTIALS: provider API keys are configured once in the
+ * deployment environment (e.g. OPENROUTER_API_KEY on Render) — there is no
+ * client method to save or delete them. The UI only selects the provider
+ * and model; the backend resolves credentials server-side.
  */
 
 import { apiClient } from '../client';
@@ -99,14 +96,9 @@ export const settingsApi = {
     apiClient.get<{ providers: Array<{ id: string; name: string; apiKeyEnv: string }> }>(
       '/providers'
     ),
-  /** @deprecated Legacy API-key write — credentials are server-managed env vars. UI code must not call this. */
-  saveApiKey: (provider: string, apiKey: string) =>
-    apiClient.post<void>('/settings/api-keys', { provider, apiKey }),
   setDefaultProvider: (provider: string) =>
     apiClient.post<void>('/settings/default-provider', { provider }),
   setDefaultModel: (model: string) => apiClient.post<void>('/settings/default-model', { model }),
-  /** @deprecated Legacy API-key delete — credentials are server-managed env vars. UI code must not call this. */
-  deleteApiKey: (provider: string) => apiClient.delete<void>(`/settings/api-keys/${provider}`),
   getToolGroups: () =>
     apiClient.get<{ groups: ToolGroupInfo[]; enabledGroupIds: string[] }>('/settings/tool-groups'),
   saveToolGroups: (enabledGroupIds: string[]) =>
