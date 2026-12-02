@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState, useCallback, lazy, Suspense } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { ChatInput, type ChatInputHandle } from '../components/ChatInput';
 import { MessageList } from '../components/MessageList';
 import { SuggestionChips } from '../components/SuggestionChips';
@@ -23,6 +23,7 @@ import { ignoreError } from '../utils/ignore-error';
 
 export function ChatPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const {
     messages,
     isLoading,
@@ -68,6 +69,7 @@ export function ChatPage() {
   >([]);
   const [channelInfo, setChannelInfo] = useState<ChannelInfo | null>(null);
   const [isChannelMode, setIsChannelMode] = useState(false);
+  const [showChatMenu, setShowChatMenu] = useState(false);
   const { subscribe } = useGateway();
 
   // Personal starters moved to ChatStarterPrompts
@@ -279,14 +281,56 @@ export function ChatPage() {
 
           </div>
 
-          {/* Start a fresh conversation */}
-          <button
-            onClick={handleNewChat}
-            className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-100 transition hover:bg-white/10"
-            title="Start a new chat"
-          >
-            + New chat
-          </button>
+          <div className="relative">
+            <button
+              onClick={() => setShowChatMenu((open) => !open)}
+              aria-label="More chat options"
+              aria-expanded={showChatMenu}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-2xl leading-none text-zinc-200 transition hover:bg-white/10"
+            >
+              ⋯
+            </button>
+            {showChatMenu && (
+              <div className="absolute right-0 top-12 z-50 w-52 overflow-hidden rounded-2xl border border-white/10 bg-[#202024] p-1.5 shadow-2xl">
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    navigate('/history');
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  Search chats
+                </button>
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    navigate('/history');
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  View history
+                </button>
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    handleNewChat();
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  New chat
+                </button>
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    navigate('/settings');
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  Settings
+                </button>
+              </div>
+            )}
+          </div>
         </header>
 
         {/* Channel mode message list */}
