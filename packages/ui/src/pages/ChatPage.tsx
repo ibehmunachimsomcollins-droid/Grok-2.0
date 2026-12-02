@@ -43,7 +43,6 @@ export function ChatPage() {
     setProvider,
     setModel,
     setAgentId,
-    setWorkspaceId,
     suggestions,
     extractedMemories,
     pendingApproval,
@@ -480,7 +479,7 @@ export function ChatPage() {
       {/* Main chat area — ConversationSidebar moved to left Sidebar */}
       <div className="flex flex-col flex-1 min-w-0">
         {/* Header */}
-        <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
+        <header className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-white/10 bg-[#151518]">
           <div className="flex items-center gap-4">
             <div>
               <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary flex items-center gap-2">
@@ -647,7 +646,7 @@ export function ChatPage() {
 
         {/* Messages */}
         {!isChannelMode && (
-          <div className="flex-1 overflow-y-auto px-6 py-4">
+          <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             {messages.length === 0 ? (
               <ChatStarterPrompts
                 show
