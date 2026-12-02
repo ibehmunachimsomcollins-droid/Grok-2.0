@@ -150,7 +150,7 @@ export function ChatPage() {
     // Without this, the first message in a new chat may use stale agent config
     // because the UI shows the correct provider/model but the backend agent
     // hasn't been re-initialized with it.
-    ignoreError(chatApi.resetContext(provider, model), 'chatpage:resetContext');
+    ignoreError(chatApi.resetContext('', ''), 'chatpage:resetContext');
     // Auto-focus chat input so user can start typing immediately
     chatInputRef.current?.focus();
   };
