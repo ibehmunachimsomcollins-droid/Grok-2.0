@@ -20,7 +20,7 @@ export function AboutPage() {
           About
         </h2>
         <p className="text-sm text-text-muted dark:text-dark-text-muted">
-          About OwnPilot and the team behind it
+          About Grok 2.0 and the team behind it
         </p>
       </header>
 
@@ -31,12 +31,12 @@ export function AboutPage() {
           <div className="flex flex-col items-center text-center space-y-4">
             <img
               src="/ownpilot-logo.jpeg"
-              alt="OwnPilot Logo"
+              alt="Grok 2.0 Logo"
               className="w-28 h-28 rounded-2xl shadow-lg object-cover"
             />
             <div>
               <h1 className="text-3xl font-bold text-text-primary dark:text-dark-text-primary">
-                OwnPilot
+                Grok 2.0
               </h1>
               <p className="text-text-muted dark:text-dark-text-muted mt-1">
                 Privacy-first AI Assistant
@@ -50,7 +50,7 @@ export function AboutPage() {
           {/* Description */}
           <div className="p-5 bg-bg-secondary dark:bg-dark-bg-secondary rounded-xl border border-border dark:border-dark-border">
             <p className="text-sm text-text-secondary dark:text-dark-text-secondary leading-relaxed">
-              OwnPilot is a self-hosted, privacy-first AI assistant gateway that gives you full
+              Grok 2.0 is a self-hosted, privacy-first AI assistant gateway that gives you full
               control over your AI interactions. Connect 100+ AI providers, manage personal data,
               automate workflows with triggers and plans, and interact through multiple channels
               &mdash; all from your own infrastructure.
