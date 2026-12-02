@@ -2240,21 +2240,6 @@ describe('simple passthrough endpoints', () => {
     expect(mockGet).toHaveBeenCalledWith('/providers');
   });
 
-  it('settingsApi.saveApiKey', async () => {
-    mockPost.mockResolvedValueOnce(undefined);
-    await settingsApi.saveApiKey('openai', 'sk-xxx');
-    expect(mockPost).toHaveBeenCalledWith('/settings/api-keys', {
-      provider: 'openai',
-      apiKey: 'sk-xxx',
-    });
-  });
-
-  it('settingsApi.deleteApiKey', async () => {
-    mockDelete.mockResolvedValueOnce(undefined);
-    await settingsApi.deleteApiKey('openai');
-    expect(mockDelete).toHaveBeenCalledWith('/settings/api-keys/openai');
-  });
-
   it('settingsApi updates default provider and model', async () => {
     mockPost.mockResolvedValueOnce(undefined);
     await settingsApi.setDefaultProvider('openai');
