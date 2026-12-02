@@ -30,14 +30,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === 'undefined') return 'system';
     const saved = localStorage.getItem(STORAGE_KEYS.THEME) as Theme | null;
-    return saved || 'system';
+    return saved || 'dark';
   });
 
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark' | 'claude'>(() => {
     if (typeof window === 'undefined') return 'light';
     const saved = localStorage.getItem(STORAGE_KEYS.THEME) as Theme | null;
     if (saved === 'light' || saved === 'dark' || saved === 'claude') return saved;
-    return getSystemTheme();
+    return 'dark';
   });
 
   // Apply theme on mount and when theme changes
