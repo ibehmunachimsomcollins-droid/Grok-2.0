@@ -50,6 +50,9 @@ vi.mock('./log.js', () => ({
 
 import {
   getResolvedAuth,
+  getApiKey,
+  hasApiKey,
+  getApiKeySource,
   setResolvedAuth,
   deleteResolvedAuth,
   getProviderOAuthOverride,
@@ -60,6 +63,37 @@ import {
   PROVIDER_OAUTH_CONFIG_PREFIX,
   getEffectiveAllowedDirs,
 } from './app-settings.js';
+
+describe('environment-backed provider credentials', () => {
+  const originalOpenRouterKey = process.env.OPENROUTER_API_KEY;
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    mockHas.mockReset();
+    delete process.env.OPENROUTER_API_KEY;
+  });
+
+  afterEach(() => {
+    if (originalOpenRouterKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = originalOpenRouterKey;
+  });
+
+  it('resolves OpenRouter API key from its catalog env var when DB key is absent', async () => {
+    process.env.OPENROUTER_API_KEY = 'server-managed-openrouter-key';
+    mockGet.mockResolvedValue(undefined);
+
+    await expect(getApiKey('openrouter')).resolves.toBe('server-managed-openrouter-key');
+    await expect(hasApiKey('openrouter')).resolves.toBe(true);
+    await expect(getApiKeySource('openrouter')).resolves.toBe('environment');
+  });
+
+  it('prefers a database credential over the environment credential', async () => {
+    process.env.OPENROUTER_API_KEY = 'environment-key';
+    mockGet.mockResolvedValue('database-key');
+
+    await expect(getApiKey('openrouter')).resolves.toBe('database-key');
+  });
+});
 
 describe('getResolvedAuth', () => {
   beforeEach(() => {
