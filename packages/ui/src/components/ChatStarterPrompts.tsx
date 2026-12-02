@@ -10,7 +10,6 @@
  */
 
 import { useState, useEffect } from 'react';
-import { STORAGE_KEYS } from '../constants/storage-keys';
 import {
   EXAMPLE_STARTERS,
   STARTER_MENU_TTL_MS,
