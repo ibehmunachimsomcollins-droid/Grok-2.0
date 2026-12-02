@@ -38,6 +38,8 @@ import {
   TOOL_GROUPS_KEY,
   getAllowedDirs,
   getConfiguredProviderIds,
+  getDefaultModel,
+  getDefaultProvider,
   setAllowedDirs,
   getSandboxSettings,
   setSandboxSetting,
@@ -79,8 +81,8 @@ settingsRoutes.get('/', async (c) => {
 
   const allConfiguredProviders = [...configuredProviders, ...localProviderIds];
 
-  const defaultProvider = await settingsRepo.get<string>(DEFAULT_PROVIDER_KEY);
-  const defaultModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
+  const defaultProvider = await getDefaultProvider();
+  const defaultModel = await getDefaultModel(defaultProvider ?? undefined);
 
   const availableProviders = getAvailableProviders();
 
