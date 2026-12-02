@@ -54,7 +54,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/tunnel': 'Expose OwnPilot via Cloudflare or ngrok tunnel',
 
   // Settings
-  '/settings/api-keys': 'Manage your LLM provider API keys',
+  '/settings/api-keys': 'Choose the server-configured AI provider and default model',
   '/settings/providers': 'Configure AI provider connections',
   '/settings/ai-models': 'Set default and fallback AI models',
   '/settings/model-routing': 'Route tasks to the best model automatically',

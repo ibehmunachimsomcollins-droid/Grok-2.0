@@ -17,13 +17,21 @@
 
 import { sanitizeProviderName } from '../utils/common.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getDefaultModelForProvider, type ResolvedAuth } from '@ownpilot/core/agent';
+import {
+  getAvailableProviders,
+  getDefaultModelForProvider,
+  loadProviderConfig,
+  type ResolvedAuth,
+} from '@ownpilot/core/agent';
 import { DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import { DEFAULT_SANDBOX_SETTINGS } from '@ownpilot/core/workspace';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
 import { getLog } from './log.js';
 
 const settingsLog = getLog('AppSettings');
+// Track env vars populated from the legacy settings store so they are not
+// misreported as deployment-managed Render secrets.
+const databaseInjectedEnvironmentVariables = new Set<string>();
 
 // ============================================
 // Storage keys
@@ -48,25 +56,51 @@ export const TOOL_GROUPS_KEY = 'tool_groups';
 // Provider API keys
 // ============================================
 
-/** Check if a provider has an API key configured (database only). */
-export async function hasApiKey(provider: string): Promise<boolean> {
-  const key = `${API_KEY_PREFIX}${provider}`;
-  return await settingsRepo.has(key);
+/** Resolve the server-side environment variable declared by the provider catalog. */
+function getEnvironmentApiKey(provider: string): string | undefined {
+  const config = loadProviderConfig(provider);
+  const sanitizedProvider = sanitizeProviderName(provider);
+  const envName = config?.apiKeyEnv || (sanitizedProvider ? `${sanitizedProvider}_API_KEY` : '');
+  if (!envName || databaseInjectedEnvironmentVariables.has(envName)) return undefined;
+  const value = process.env[envName];
+  return value?.trim() || undefined;
 }
 
-/** Get API key for a provider (database only). */
+/** Check for a server-managed environment credential, then legacy database credential. */
+export async function hasApiKey(provider: string): Promise<boolean> {
+  if (getEnvironmentApiKey(provider)) return true;
+  return await settingsRepo.has(`${API_KEY_PREFIX}${provider}`);
+}
+
+/** Environment credentials take precedence over legacy database-stored credentials. */
 export async function getApiKey(provider: string): Promise<string | undefined> {
-  const key = `${API_KEY_PREFIX}${provider}`;
-  return (await settingsRepo.get<string>(key)) ?? undefined;
+  const environmentKey = getEnvironmentApiKey(provider);
+  if (environmentKey) return environmentKey;
+  return (await settingsRepo.get<string>(`${API_KEY_PREFIX}${provider}`)) ?? undefined;
 }
 
 /**
- * Get all configured provider IDs in one query (batch version of hasApiKey).
- * Returns a Set of provider IDs that have API keys configured.
+ * Return every provider configured through Render/server environment variables
+ * or the legacy settings store. Environment variables remain the source of truth.
  */
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  return new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
+  const configured = new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
+  for (const entry of getAvailableProviders() as unknown[]) {
+    // The core catalog currently returns string IDs. Keep this tolerant of
+    // descriptor-shaped adapters and test doubles without weakening the
+    // catalog's public TypeScript type.
+    const provider =
+      typeof entry === 'string'
+        ? entry
+        : entry && typeof entry === 'object' && 'id' in entry
+          ? (entry as { id?: unknown }).id
+          : undefined;
+    if (typeof provider === 'string' && provider && getEnvironmentApiKey(provider)) {
+      configured.add(provider);
+    }
+  }
+  return configured;
 }
 
 /**
@@ -81,16 +115,20 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
     const sanitizedProvider = sanitizeProviderName(provider);
     if (sanitizedProvider) {
       const envVarName = `${sanitizedProvider}_API_KEY`;
-      process.env[envVarName] = setting.value as string;
+      // Never let a legacy database credential overwrite a deployment secret.
+      if (!process.env[envVarName]) {
+        process.env[envVarName] = setting.value as string;
+        databaseInjectedEnvironmentVariables.add(envVarName);
+      }
     }
   }
 }
 
-/**
- * Get the source of an API key.
- * Returns 'database' if key exists, null otherwise.
- */
-export async function getApiKeySource(provider: string): Promise<'database' | null> {
+/** Report whether credentials are supplied by the deployment or legacy settings storage. */
+export async function getApiKeySource(
+  provider: string
+): Promise<'environment' | 'database' | null> {
+  if (getEnvironmentApiKey(provider)) return 'environment';
   const key = `${API_KEY_PREFIX}${provider}`;
   return (await settingsRepo.has(key)) ? 'database' : null;
 }
@@ -107,6 +145,11 @@ export async function getApiKeySource(provider: string): Promise<'database' | nu
  * - `{ method: 'api_key', value }` (only if a caller wrote it explicitly)
  */
 export async function getResolvedAuth(provider: string): Promise<ResolvedAuth | undefined> {
+  // Deployment-managed credentials are authoritative and cannot be shadowed
+  // by an older credential saved through the UI.
+  const environmentKey = getEnvironmentApiKey(provider);
+  if (environmentKey) return { method: 'api_key', value: environmentKey };
+
   const blob = await settingsRepo.get<string>(`${AUTH_PREFIX}${provider}`);
   if (blob) {
     try {
@@ -220,8 +263,12 @@ export async function getDefaultProvider(): Promise<string | null> {
     if (localProv) {
       if (localProv.isEnabled) return savedProvider;
       // Local provider is disabled — fall through to fallbacks
-    } else {
-      // Remote provider — always respect the user's explicit choice.
+    } else if (
+      (await hasApiKey(savedProvider)) ||
+      (await settingsRepo.has(`${AUTH_PREFIX}${savedProvider}`))
+    ) {
+      // Respect an explicit remote provider only while it has server-side
+      // credentials or a stored OAuth/session credential.
       return savedProvider;
     }
   }
@@ -229,13 +276,9 @@ export async function getDefaultProvider(): Promise<string | null> {
   const localDefault = await localProvidersRepo.getDefault('default');
   if (localDefault?.isEnabled) return localDefault.id;
 
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  const firstSetting = apiKeySettings[0];
-  if (firstSetting) {
-    return firstSetting.key.replace(API_KEY_PREFIX, '');
-  }
-
-  return null;
+  const configuredProviders = await getConfiguredProviderIds();
+  const firstConfigured = [...configuredProviders].sort()[0];
+  return firstConfigured ?? null;
 }
 
 /** Set the default AI provider. */
@@ -248,14 +291,21 @@ export async function setDefaultProvider(provider: string): Promise<void> {
  * Returns null if no model can be determined.
  */
 export async function getDefaultModel(provider?: string): Promise<string | null> {
-  const savedModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
-  if (savedModel) return savedModel;
-
   const actualProvider = provider ?? (await getDefaultProvider());
-  if (!actualProvider) return null;
+  const savedModel = await settingsRepo.get<string>(DEFAULT_MODEL_KEY);
 
-  const defaultModel = getDefaultModelForProvider(actualProvider);
-  return defaultModel?.id ?? null;
+  if (savedModel) {
+    const providerConfig = actualProvider ? loadProviderConfig(actualProvider) : null;
+    // Keep a saved model when it belongs to the active provider. If the active
+    // provider changed (for example, to the Render-configured OpenRouter), do
+    // not send an unrelated provider's model ID to it.
+    if (!providerConfig || providerConfig.models.some((model) => model.id === savedModel)) {
+      return savedModel;
+    }
+  }
+
+  if (!actualProvider) return null;
+  return getDefaultModelForProvider(actualProvider)?.id ?? null;
 }
 
 /** Set the default AI model. */
@@ -283,8 +333,7 @@ export async function resolveDefaultProviderAndModel(
 
 /** Check if demo mode (no providers configured). */
 export async function isDemoModeFromSettings(): Promise<boolean> {
-  const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
-  if (apiKeySettings.length > 0) return false;
+  if ((await getConfiguredProviderIds()).size > 0) return false;
 
   const localProviders = await localProvidersRepo.listProviders();
   if (localProviders.some((p) => p.isEnabled)) return false;

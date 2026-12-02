@@ -145,7 +145,7 @@ export const navGroups: NavGroup[] = [
     icon: Settings,
     items: [
       // Setup essentials
-      { to: '/settings/api-keys', icon: Key, label: 'API Keys' },
+      { to: '/settings/api-keys', icon: Key, label: 'AI Provider' },
       { to: '/settings/providers', icon: Server, label: 'Providers' },
       { to: '/settings/ai-models', icon: Cpu, label: 'AI Models' },
       { to: '/settings/model-routing', icon: Sparkles, label: 'Model Routing' },

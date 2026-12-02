@@ -117,8 +117,10 @@ export class ProviderService implements IProviderService {
     // NOTE: API keys set via Config Center UI are not checked here because
     // getApiKey() is async. Use getProviderApiKey() from services/agent-cache.ts
     // for a complete async check that covers both env vars and DB.
-    const envKey = process.env[`${provider.toUpperCase().replace(/-/g, '_')}_API_KEY`];
-    return !!envKey;
+    const config = loadProviderConfig(provider);
+    const envName = config?.apiKeyEnv ?? `${provider.toUpperCase().replace(/-/g, '_')}_API_KEY`;
+    const legacyEnvName = `${provider.toUpperCase().replace(/-/g, '_')}_API_KEY`;
+    return !!(process.env[envName]?.trim() || process.env[legacyEnvName]?.trim());
   }
 }
 
