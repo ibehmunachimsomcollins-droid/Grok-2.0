@@ -83,11 +83,10 @@ export async function getConfiguredProviderIds(): Promise<Set<string>> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
   const configured = new Set(apiKeySettings.map((s) => s.key.replace(API_KEY_PREFIX, '')));
 
-  // Include deployment-injected credentials (Render, Railway, etc.). The
-  // database-only implementation incorrectly hid providers configured solely
-  // through the host's secret manager.
-  for (const providerId of getAvailableProviders()) {
-    if (getProviderApiKeyFromEnvironment(providerId)) configured.add(providerId);
+  // Include the OpenRouter credential injected by this Grok 2.0 deployment.
+  // Resolve it through the provider catalog so the canonical env name is used.
+  if (getProviderApiKeyFromEnvironment('openrouter')) {
+    configured.add('openrouter');
   }
 
   return configured;
