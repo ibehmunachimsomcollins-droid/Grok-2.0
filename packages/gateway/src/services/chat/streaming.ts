@@ -779,7 +779,13 @@ export async function processStreamingViaBus(
         delta: missingDelta,
         done: true,
         finishReason: result.response.metadata.finishReason,
-        usage: result.response.metadata.usage,
+        usage: state.lastUsage
+          ? {
+              promptTokens: state.lastUsage.promptTokens,
+              completionTokens: state.lastUsage.completionTokens,
+              totalTokens: state.lastUsage.totalTokens,
+            }
+          : undefined,
       }),
       event: 'done',
     });
