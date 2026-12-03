@@ -281,7 +281,7 @@ function MessageBubble({
 
         {/* Actions */}
         <div
-          className={`mt-2 flex items-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity ${
+          className={`mt-2 flex items-center gap-3 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ${
             isUser ? 'justify-end' : 'justify-start'
           }`}
         >
