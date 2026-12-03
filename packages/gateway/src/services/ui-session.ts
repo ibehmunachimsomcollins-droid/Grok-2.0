@@ -6,6 +6,11 @@
  */
 
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+
+// Render-managed password takes precedence over the database password.
+// It is hashed once at process startup; the plaintext is never returned to the client.
+const ENV_UI_PASSWORD = process.env.UI_PASSWORD;
+
 import { settingsRepo } from '../db/repositories/settings/index.js';
 import { uiSessionsRepo } from '../db/repositories/ui-sessions.js';
 import { TTLCache } from '../utils/ttl-cache.js';
@@ -13,6 +18,7 @@ import { getLog } from './log.js';
 import { SCRYPT_N, SCRYPT_R, SCRYPT_P, SCRYPT_MAXMEM } from '../config/defaults.js';
 
 const log = getLog('UISession');
+const ENV_UI_PASSWORD_HASH = ENV_UI_PASSWORD ? hashPassword(ENV_UI_PASSWORD) : null;
 
 const SETTINGS_KEY = 'ui_password_hash';
 const HASH_CREATED_AT_KEY = 'ui_password_hash_created_at';
@@ -211,14 +217,14 @@ export async function getActiveSessionCount(): Promise<number> {
  * Check if a UI password is configured (sync, from cache).
  */
 export function isPasswordConfigured(): boolean {
-  return settingsRepo.get<string>(SETTINGS_KEY) !== null;
+  return ENV_UI_PASSWORD_HASH !== null || settingsRepo.get<string>(SETTINGS_KEY) !== null;
 }
 
 /**
  * Get the stored password hash (sync, from cache).
  */
 export function getPasswordHash(): string | null {
-  return settingsRepo.get<string>(SETTINGS_KEY);
+  return ENV_UI_PASSWORD_HASH ?? settingsRepo.get<string>(SETTINGS_KEY);
 }
 
 /**
