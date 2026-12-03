@@ -18,7 +18,6 @@ import { getLog } from './log.js';
 import { SCRYPT_N, SCRYPT_R, SCRYPT_P, SCRYPT_MAXMEM } from '../config/defaults.js';
 
 const log = getLog('UISession');
-const ENV_UI_PASSWORD_HASH = ENV_UI_PASSWORD ? hashPassword(ENV_UI_PASSWORD) : null;
 
 const SETTINGS_KEY = 'ui_password_hash';
 const HASH_CREATED_AT_KEY = 'ui_password_hash_created_at';
@@ -27,6 +26,9 @@ const MCP_SESSION_TTL_DAYS = 30;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const SCRYPT_KEY_LENGTH = 64;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+// Hash only after SCRYPT_KEY_LENGTH has been initialized.
+const ENV_UI_PASSWORD_HASH = ENV_UI_PASSWORD ? hashPassword(ENV_UI_PASSWORD) : null;
 
 interface CachedSession {
   expiresAt: Date;
