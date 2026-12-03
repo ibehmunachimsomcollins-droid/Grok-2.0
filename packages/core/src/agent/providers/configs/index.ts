@@ -251,7 +251,10 @@ export function resolveProviderConfig(id: string): ResolvedProviderConfig | null
   const config = loadProviderConfig(id);
   if (!config) return null;
 
-  const apiKey = process.env[config.apiKeyEnv];
+  // Render injects secrets as process environment variables. Trim the value
+  // so accidental whitespace in the dashboard cannot make a valid secret
+  // appear unconfigured. Use the provider catalog's canonical env name.
+  const apiKey = process.env[config.apiKeyEnv]?.trim();
   if (!apiKey) return null;
 
   const { apiKeyEnv: _apiKeyEnv, ...rest } = config;
