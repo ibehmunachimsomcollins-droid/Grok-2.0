@@ -759,6 +759,40 @@ export async function processStreamingViaBus(
     },
   });
 
+  // Some MessageBus/provider adapters return the completed assistant content
+  // but fail to forward one or more stream callbacks. Without this recovery the
+  // browser receives HTTP 200, renders an empty assistant bubble, and the user
+  // sees no answer even though the pipeline completed. Reconcile the final
+  // response with the text already sent over SSE and send any missing tail.
+  const completedContent = stripThinkOrRecover(
+    result.response.content || state.streamedContent
+  );
+  const alreadySent = state.sentContentLength;
+  if (completedContent && completedContent.length > alreadySent) {
+    const missingDelta = completedContent.slice(alreadySent);
+    state.streamedContent = completedContent;
+    state.sentContentLength = completedContent.length;
+    await sseStream.writeSSE({
+      data: JSON.stringify({
+        id: crypto.randomUUID(),
+        conversationId,
+        delta: missingDelta,
+        done: true,
+        finishReason: result.response.metadata.finishReason,
+        usage: result.response.metadata.usage,
+      }),
+      event: 'done',
+    });
+  } else if (!completedContent) {
+    // Never silently turn a failed/empty model completion into a blank bubble.
+    await sseStream.writeSSE({
+      data: JSON.stringify({
+        error: 'The model completed without returning any text. Check the provider response and model availability, then retry.',
+      }),
+      event: 'error',
+    });
+  }
+
   // Send routing debug info as supplementary SSE event (after main stream completes)
   const routing = result.response.metadata.routing;
   if (routing) {
