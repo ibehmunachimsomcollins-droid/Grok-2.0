@@ -30,6 +30,7 @@ import { getEventSystem } from '@ownpilot/core/events';
 import { MS_PER_MINUTE } from '../config/defaults.js';
 
 const MIN_PASSWORD_LENGTH = 8;
+const isRenderManagedPassword = () => Boolean(process.env.UI_PASSWORD);
 // H-S13: minimum entropy for BOOTSTRAP_TOKEN. Plan 02 / Plan 15 raise the
 // floor from 32 to 64 chars (≥256 bits if truly random) so short tokens are
 // not brute-forceable in the first-time setup window. We refuse to honor any
@@ -164,6 +165,10 @@ uiAuthRoutes.post('/logout', async (c) => {
  * be supplied in the X-Bootstrap-Token header.
  */
 uiAuthRoutes.post('/password', async (c) => {
+  if (isRenderManagedPassword()) {
+    return apiError(c, { code: ERROR_CODES.ACCESS_DENIED, message: 'Password is managed by the server. Update UI_PASSWORD in Render environment variables.' }, 403);
+  }
+
   const body = ((await parseJsonBody(c)) ?? {}) as {
     password?: string;
     currentPassword?: string;
@@ -321,6 +326,10 @@ uiAuthRoutes.post('/password', async (c) => {
  * Remove the UI password (disables UI authentication).
  */
 uiAuthRoutes.delete('/password', async (c) => {
+  if (isRenderManagedPassword()) {
+    return apiError(c, { code: ERROR_CODES.ACCESS_DENIED, message: 'Password is managed by the server. Update or remove UI_PASSWORD in Render environment variables.' }, 403);
+  }
+
   const token = getUiSessionToken(c);
   if (!token || !(await validateSession(token))) {
     return apiError(c, { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' }, 401);
