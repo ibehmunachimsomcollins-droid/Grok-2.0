@@ -198,7 +198,7 @@ export function Sidebar({
       <div className="flex items-center gap-3 px-5 py-5 border-b border-border dark:border-dark-border">
         <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-zinc-500 to-zinc-950 shadow-lg">
           <svg viewBox="0 0 40 40" className="h-7 w-7" fill="none" aria-hidden="true">
-            <circle cx="20" cy="20" r="9" stroke="#f4f4f5" strokeWidth="2.2"/>
+            <circle cx="20" cy="20" r="9" stroke="#f4f4f5" strokeWidth="2.2" />
             <ellipse
               cx="20"
               cy="20"
