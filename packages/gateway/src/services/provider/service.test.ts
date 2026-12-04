@@ -130,10 +130,11 @@ describe('ProviderService', () => {
     });
 
     it('handles hyphenated provider names', () => {
-      process.env.FIREWORKS_AI_API_KEY = 'test';
+      // Use the provider catalog's canonical env var, not a derived name.
+      process.env.FIREWORKS_API_KEY = 'test';
       const svc = new ProviderService();
       expect(svc.hasApiKey('fireworks-ai')).toBe(true);
-      delete process.env.FIREWORKS_AI_API_KEY;
+      delete process.env.FIREWORKS_API_KEY;
     });
   });
 
