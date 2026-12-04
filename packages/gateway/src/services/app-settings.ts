@@ -13,11 +13,21 @@
  *   - Coding-agent allowed working directories
  *   - Sandbox settings
  *   - Tool group enable/disable state
+ *
+ * SERVER-MANAGED CREDENTIALS: provider API keys are configured once in the
+ * deployment environment (e.g. OPENROUTER_API_KEY set in Render) and are
+ * never entered through the UI. Every credential helper below resolves a
+ * provider's key from the settings database first (legacy) and then from the
+ * server environment. Key values never leave the server.
  */
 
 import { sanitizeProviderName } from '../utils/common.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getDefaultModelForProvider, loadProviderConfig, type ResolvedAuth } from '@ownpilot/core/agent';
+import {
+  getDefaultModelForProvider,
+  loadProviderConfig,
+  type ResolvedAuth,
+} from '@ownpilot/core/agent';
 import { DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import { DEFAULT_SANDBOX_SETTINGS } from '@ownpilot/core/workspace';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -36,6 +46,9 @@ export const API_KEY_PREFIX = 'api_key:';
  * with anything other than a static API key — session_token (xAI Grok),
  * oauth2_device_code (Codex CLI), oauth2_pkce (browser sign-in). When this
  * key exists for a provider it overrides the legacy `api_key:<provider>` value.
+ *
+ * The legacy `api_key:<id>` fallback resolves through {@link getApiKey} and
+ * therefore also picks up server-managed environment credentials.
  */
 export const AUTH_PREFIX = 'provider_auth:';
 export const DEFAULT_PROVIDER_KEY = 'default_ai_provider';
@@ -45,7 +58,7 @@ const SANDBOX_SETTINGS_PREFIX = 'sandbox:';
 export const TOOL_GROUPS_KEY = 'tool_groups';
 
 // ============================================
-// Provider API keys
+// Provider API keys (server-managed)
 // ============================================
 
 /**
@@ -61,14 +74,21 @@ function getProviderApiKeyFromEnvironment(provider: string): string | undefined 
   return value || undefined;
 }
 
-/** Check provider credentials, preferring the database then server environment. */
+/**
+ * Check if a provider has an API key configured.
+ * True when a key exists in the settings database OR in the server
+ * environment (e.g. OPENROUTER_API_KEY).
+ */
 export async function hasApiKey(provider: string): Promise<boolean> {
   const key = `${API_KEY_PREFIX}${provider}`;
   if (await settingsRepo.has(key)) return true;
   return !!getProviderApiKeyFromEnvironment(provider);
 }
 
-/** Get provider credentials, preferring the database then server environment. */
+/**
+ * Get API key for a provider (database first, then the server environment).
+ * Server-side only — never expose the returned value to the browser.
+ */
 export async function getApiKey(provider: string): Promise<string | undefined> {
   const key = `${API_KEY_PREFIX}${provider}`;
   const databaseKey = await settingsRepo.get<string>(key);
@@ -77,7 +97,8 @@ export async function getApiKey(provider: string): Promise<string | undefined> {
 
 /**
  * Get all configured provider IDs in one query (batch version of hasApiKey).
- * Returns a Set of provider IDs that have API keys configured.
+ * Union of database-stored keys and environment-configured providers, so a
+ * key set once in Render counts without any UI configuration.
  */
 export async function getConfiguredProviderIds(): Promise<Set<string>> {
   const apiKeySettings = await settingsRepo.getByPrefix(API_KEY_PREFIX);
@@ -111,7 +132,8 @@ export async function loadApiKeysToEnvironment(): Promise<void> {
 
 /**
  * Get the source of an API key.
- * Returns 'database' if key exists, null otherwise.
+ * Returns 'database' when stored in settings, 'environment' when set via a
+ * server env var (e.g. OPENROUTER_API_KEY on Render), null when unconfigured.
  */
 export async function getApiKeySource(
   provider: string
@@ -131,6 +153,9 @@ export async function getApiKeySource(
  * - `{ method: 'session_token', value, expiresAt? }`
  * - `{ method: 'oauth2_device_code' | 'oauth2_pkce', value, refreshToken?, expiresAt?, scopes? }`
  * - `{ method: 'api_key', value }` (only if a caller wrote it explicitly)
+ *
+ * The legacy `api_key:<id>` fallback resolves through {@link getApiKey} and
+ * therefore also picks up server-managed environment credentials.
  */
 export async function getResolvedAuth(provider: string): Promise<ResolvedAuth | undefined> {
   const blob = await settingsRepo.get<string>(`${AUTH_PREFIX}${provider}`);
@@ -236,8 +261,10 @@ export async function deleteProviderOAuthOverride(provider: string): Promise<voi
 // ============================================
 
 /**
- * Get the default AI provider (database only, no hardcoded fallback).
- * Returns null if no provider is configured.
+ * Get the default AI provider (database first, no hardcoded fallback).
+ * Falls back to the first environment-configured provider (server-managed
+ * credentials), then the first database-stored key. Returns null if no
+ * provider is configured anywhere.
  */
 export async function getDefaultProvider(): Promise<string | null> {
   // Deployment-level pin for the public Grok 2.0 instance. This keeps provider
@@ -321,7 +348,7 @@ export async function resolveDefaultProviderAndModel(
   return { provider: resolvedProvider, model: resolvedModel };
 }
 
-/** Check if demo mode (no providers configured). */
+/** Check if demo mode (no providers configured in database OR environment). */
 export async function isDemoModeFromSettings(): Promise<boolean> {
   // Deployment-level LLM configuration is valid even when credentials are
   // injected by the hosting platform instead of saved in the app database.

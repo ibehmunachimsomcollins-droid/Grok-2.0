@@ -16,13 +16,7 @@ describe('Grok 2.0 welcome screen', () => {
     document.body.appendChild(container);
     await act(async () => {
       root = createRoot(container);
-      root.render(
-        createElement(ChatStarterPrompts, {
-          show,
-          onSend,
-          onDraftQuestions,
-        })
-      );
+      root.render(createElement(ChatStarterPrompts, { show, onSend, onDraftQuestions }));
     });
     return container;
   }
