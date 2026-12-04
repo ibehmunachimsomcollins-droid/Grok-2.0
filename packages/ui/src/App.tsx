@@ -69,6 +69,12 @@ const SkillEditorPage = lazy(() =>
 const WorkspacesPage = lazy(() =>
   import('./pages/WorkspacesPage').then((m) => ({ default: m.WorkspacesPage }))
 );
+const ConnectedAppsPage = lazy(() =>
+  import('./pages/ConnectedAppsPage').then((m) => ({ default: m.ConnectedAppsPage }))
+);
+const McpServersPage = lazy(() =>
+  import('./pages/McpServersPage').then((m) => ({ default: m.McpServersPage }))
+);
 const LogsPage = lazy(() => import('./pages/LogsPage').then((m) => ({ default: m.LogsPage })));
 const CustomToolsPage = lazy(() =>
   import('./pages/CustomToolsPage').then((m) => ({ default: m.CustomToolsPage }))
@@ -254,6 +260,8 @@ export function App() {
         <Route path="skills" element={page(<SkillsHubPage />)} />
         <Route path="skills/:id/edit" element={page(<SkillEditorPage />)} />
         <Route path="workspaces" element={page(<WorkspacesPage />)} />
+        <Route path="connected-apps" element={page(<ConnectedAppsPage />)} />
+        <Route path="mcp-servers" element={page(<McpServersPage />)} />
         <Route path="models" element={<Navigate to="/" replace />} />
         <Route path="costs" element={page(<CostsPage />)} />
         <Route path="logs" element={page(<LogsPage />)} />
@@ -265,8 +273,8 @@ export function App() {
         <Route path="settings/coding-agents" element={<Navigate to="/settings" replace />} />
         <Route path="settings/cli-tools" element={<Navigate to="/settings" replace />} />
         <Route path="settings/model-routing" element={<Navigate to="/settings" replace />} />
-        <Route path="settings/mcp-servers" element={<Navigate to="/settings" replace />} />
-        <Route path="settings/connected-apps" element={<Navigate to="/settings" replace />} />
+        <Route path="settings/mcp-servers" element={<Navigate to="/mcp-servers" replace />} />
+        <Route path="settings/connected-apps" element={<Navigate to="/connected-apps" replace />} />
         <Route path="settings/tool-groups" element={<Navigate to="/settings" replace />} />
         <Route path="settings/workflow-tools" element={<Navigate to="/settings" replace />} />
         <Route path="settings/security" element={page(<SecurityPage />)} />
