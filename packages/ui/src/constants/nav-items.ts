@@ -3,7 +3,16 @@
  * Platform administration pages are intentionally excluded from the user UI.
  */
 import type React from 'react';
-import { MessageSquare, History, Settings, UserCircle, Info, Server, Puzzle, Layers } from '../components/icons';
+import {
+  MessageSquare,
+  History,
+  Settings,
+  UserCircle,
+  Info,
+  Server,
+  Puzzle,
+  Layers,
+} from '../components/icons';
 
 export interface NavItem {
   to: string;
