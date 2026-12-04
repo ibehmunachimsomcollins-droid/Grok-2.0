@@ -91,9 +91,11 @@ export interface McpPreset {
   category: 'browser' | 'filesystem' | 'web' | 'memory' | 'devtools' | 'reasoning';
   homepage: string;
   installHint: string;
-  transport: 'stdio';
-  command: string;
-  args: string[];
+  transport: 'stdio' | 'sse' | 'streamable-http';
+  command?: string;
+  args?: string[];
+  url?: string;
+  headers?: Record<string, string>;
   env: McpPresetEnvVar[];
   warning?: string;
 }
