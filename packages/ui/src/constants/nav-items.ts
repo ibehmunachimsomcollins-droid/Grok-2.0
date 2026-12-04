@@ -3,7 +3,7 @@
  * Platform administration pages are intentionally excluded from the user UI.
  */
 import type React from 'react';
-import { MessageSquare, History, Settings, UserCircle, Info } from '../components/icons';
+import { MessageSquare, History, Settings, UserCircle, Info, Server, Puzzle, Layers } from '../components/icons';
 
 export interface NavItem {
   to: string;
@@ -23,6 +23,9 @@ export interface NavGroup {
 export const mainItems: NavItem[] = [
   { to: '/', icon: MessageSquare, label: 'New Chat' },
   { to: '/history', icon: History, label: 'Chat History' },
+  { to: '/agentic', icon: Layers, label: 'Task Queue' },
+  { to: '/mcp-servers', icon: Server, label: 'MCP Servers' },
+  { to: '/connected-apps', icon: Puzzle, label: 'Connected Apps' },
 ];
 
 export const navGroups: NavGroup[] = [
