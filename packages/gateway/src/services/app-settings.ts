@@ -227,10 +227,7 @@ export async function setProviderOAuthOverride(
   provider: string,
   config: ProviderOAuthConfigOverride
 ): Promise<void> {
-  await settingsRepo.set(
-    `${PROVIDER_OAUTH_CONFIG_PREFIX}${provider}`,
-    JSON.stringify(config)
-  );
+  await settingsRepo.set(`${PROVIDER_OAUTH_CONFIG_PREFIX}${provider}`, JSON.stringify(config));
 }
 
 /** Remove the OAuth override for a provider (catalog config is unchanged). */
