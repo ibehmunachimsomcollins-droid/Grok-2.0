@@ -114,6 +114,7 @@ vi.mock('react-router', async () => {
   const { createElement } = await import('react');
   return {
     useSearchParams: () => [new URLSearchParams(), () => {}],
+    useNavigate: () => vi.fn(),
     Link: ({ children, to }: { children?: unknown; to?: string }) =>
       createElement('a', { href: to }, children as never),
   };

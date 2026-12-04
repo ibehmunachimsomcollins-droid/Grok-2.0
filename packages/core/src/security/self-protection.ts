@@ -8,6 +8,7 @@
 
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** Cached root directory (null = not yet resolved, undefined = not found) */
 let cachedRoot: string | undefined | null = null;
@@ -21,12 +22,10 @@ export function getOwnPilotRoot(): string | null {
     return cachedRoot ?? null;
   }
 
-  let dir = path.dirname(new URL(import.meta.url).pathname);
-
-  // On Windows, URL pathname starts with /C:/... — strip leading /
-  if (process.platform === 'win32' && dir.startsWith('/')) {
-    dir = dir.slice(1);
-  }
+  // Convert the module URL with Node's platform-aware helper. URL.pathname
+  // leaves Windows drive prefixes and percent-encoding in a form that can
+  // make path traversal fail on Windows runners.
+  let dir = path.dirname(fileURLToPath(import.meta.url));
 
   const root = path.parse(dir).root;
 
@@ -35,7 +34,9 @@ export function getOwnPilotRoot(): string | null {
     try {
       const content = fs.readFileSync(pkgPath, 'utf-8');
       const pkg = JSON.parse(content) as { name?: string };
-      if (pkg.name === 'ownpilot-monorepo') {
+      // This fork is named `grok-2.0`; upstream OwnPilot uses
+      // `ownpilot-monorepo`. Both are valid repository roots.
+      if (pkg.name === 'ownpilot-monorepo' || pkg.name === 'grok-2.0') {
         cachedRoot = path.resolve(dir);
         return cachedRoot;
       }

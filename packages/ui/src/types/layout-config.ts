@@ -146,6 +146,10 @@ export const DEFAULT_SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
   // Recent agentic executions
   { id: 'agentic-executions', order: 11, style: 'accordion' },
   { id: 'recents', order: 12, style: 'accordion' },
+  { id: 'tools', order: 13, style: 'accordion' },
+  { id: '/agentic', order: 14 },
+  { id: '/mcp-servers', order: 15 },
+  { id: '/connected-apps', order: 16 },
 ];
 
 /** Human-readable labels for built-in sidebar sections */
