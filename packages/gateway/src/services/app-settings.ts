@@ -17,7 +17,11 @@
 
 import { sanitizeProviderName } from '../utils/common.js';
 import { settingsRepo, localProvidersRepo } from '../db/repositories/index.js';
-import { getDefaultModelForProvider, loadProviderConfig, type ResolvedAuth } from '@ownpilot/core/agent';
+import {
+  getDefaultModelForProvider,
+  loadProviderConfig,
+  type ResolvedAuth,
+} from '@ownpilot/core/agent';
 import { DEFAULT_ENABLED_GROUPS } from '@ownpilot/core/tools';
 import { DEFAULT_SANDBOX_SETTINGS } from '@ownpilot/core/workspace';
 import type { SandboxSettings } from '@ownpilot/core/workspace';
@@ -223,7 +227,10 @@ export async function setProviderOAuthOverride(
   provider: string,
   config: ProviderOAuthConfigOverride
 ): Promise<void> {
-  await settingsRepo.set(`${PROVIDER_OAUTH_CONFIG_PREFIX}${provider}`, JSON.stringify(config));
+  await settingsRepo.set(
+    `${PROVIDER_OAUTH_CONFIG_PREFIX}${provider}`,
+    JSON.stringify(config)
+  );
 }
 
 /** Remove the OAuth override for a provider (catalog config is unchanged). */
