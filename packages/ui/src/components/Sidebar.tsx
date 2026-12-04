@@ -115,10 +115,11 @@ export function Sidebar({
   // Config-driven section order: sections in array are shown, sorted by order
   const sidebarSections = layoutConfig.sidebar.sections;
   const visibleSections = useMemo(() => {
-    const sections = [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)].filter((section) =>
-      ['/', '/history', 'recents'].includes(section.id)
-    );
-    for (const [order, id] of ['/', '/history', 'recents'].entries()) {
+    // Keep the full configured navigation. The chat-only shell previously filtered
+    // this list down to three entries, hiding existing workspace, tool and integration pages.
+    const sections = [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)];
+    const requiredSections = ['/', '/history', 'workspaces', 'tools', '/agentic', '/mcp-servers', '/connected-apps', 'recents'];
+    for (const [order, id] of requiredSections.entries()) {
       if (!sections.some((section) => section.id === id)) {
         sections.push({
           id,
