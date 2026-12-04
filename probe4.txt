@@ -1,0 +1,11 @@
+import type React from 'react';
+import {
+  MessageSquare,
+  History,
+  Settings,
+  UserCircle,
+  Info,
+  Server,
+  Puzzle,
+  Layers,
+} from '../components/icons';
