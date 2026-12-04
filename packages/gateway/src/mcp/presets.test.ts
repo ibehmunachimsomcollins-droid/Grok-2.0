@@ -18,12 +18,27 @@ describe('MCP_SERVER_PRESETS catalog', () => {
     }
   });
 
-  it('every preset declares a stdio transport with a command + args[]', () => {
+  it('every preset declares a valid transport configuration', () => {
     for (const p of MCP_SERVER_PRESETS) {
-      expect(p.transport).toBe('stdio');
-      expect(p.command).toBeTruthy();
-      expect(Array.isArray(p.args)).toBe(true);
+      if (p.transport === 'stdio') {
+        expect(p.command).toBeTruthy();
+        expect(Array.isArray(p.args)).toBe(true);
+      } else {
+        expect(p.url).toMatch(/^https:\/\//);
+      }
     }
+  });
+
+  it('configures the official GitHub MCP server with a server-side bearer token', () => {
+    const preset = getMcpPreset('github');
+    expect(preset).toBeDefined();
+    const resolved = resolvePresetInstall(preset!, {
+      env: { GITHUB_PERSONAL_ACCESS_TOKEN: 'github-secret-token' },
+    });
+    expect(resolved.transport).toBe('streamable-http');
+    expect(resolved.url).toBe('https://api.githubcopilot.com/mcp/');
+    expect(resolved.headers.Authorization).toBe('Bearer github-secret-token');
+    expect(resolved.env).not.toHaveProperty('GITHUB_PERSONAL_ACCESS_TOKEN');
   });
 
   it('getMcpPreset returns the matching entry or undefined', () => {
