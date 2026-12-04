@@ -140,6 +140,10 @@ export const DEFAULT_SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
   // Data (shown by default, user can remove)
   { id: 'workspaces', order: 8, style: 'accordion' },
   { id: 'workflows', order: 9, style: 'accordion' },
+  { id: 'tools', order: 10, style: 'accordion' },
+  { id: '/agentic', order: 11 },
+  { id: '/mcp-servers', order: 12 },
+  { id: '/connected-apps', order: 13 },
   // Live claw list (top 5) right alongside workspaces/workflows so the
   // running runtimes are visible at a glance.
   { id: 'claws', order: 10, style: 'accordion' },
