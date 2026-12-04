@@ -119,12 +119,15 @@ export function Sidebar({
     // this list down to three entries, hiding existing workspace, tool and integration pages.
     const sections = [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)];
     const requiredSections = ['/', '/history', 'workspaces', 'tools', '/agentic', '/mcp-servers', '/connected-apps', 'recents'];
-    for (const [order, id] of requiredSections.entries()) {
+    let nextOrder = Math.max(-1, ...sections.map((section) => section.order)) + 1;
+    for (const id of requiredSections) {
       if (!sections.some((section) => section.id === id)) {
         sections.push({
           id,
-          order,
-          ...(id === 'recents' ? { style: 'accordion' as const } : {}),
+          order: nextOrder++,
+          ...(['recents', 'workspaces', 'tools'].includes(id)
+            ? { style: 'accordion' as const }
+            : {}),
         });
       }
     }
