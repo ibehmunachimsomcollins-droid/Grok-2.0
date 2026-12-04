@@ -754,8 +754,13 @@ export function McpServersPage() {
     setInstalling(true);
     try {
       const result = await mcpApi.installPreset(preset.id, input);
-      toast.success(`Installed ${result.preset.displayName}`);
       setPresetInstall(null);
+      // Presets are installed enabled; connect immediately so their tools become
+      // available to the agent without requiring a second manual action.
+      const connection = await mcpApi.connect(result.server.id);
+      toast.success(
+        `Connected ${result.preset.displayName} — ${connection.toolCount} tools available`
+      );
       fetchServers();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to install preset';
