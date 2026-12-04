@@ -500,6 +500,10 @@ mcpRoutes.put('/:id', async (c) => {
       autoConnect: body.autoConnect,
     });
 
+    if (!updated) {
+      return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'MCP server not found' }, 404);
+    }
+
     wsGateway.broadcast('data:changed', { entity: 'mcp_server', action: 'updated', id });
     return apiResponse(c, redactMcpServer(updated));
   } catch (err) {
