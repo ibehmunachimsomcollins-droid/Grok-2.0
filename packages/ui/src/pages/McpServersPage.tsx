@@ -361,7 +361,10 @@ function PresetCard({
   onAdd: () => void;
 }) {
   const Icon = presetIcon(preset);
-  const commandLine = `${preset.command} ${preset.args.join(' ')}`;
+  const commandLine =
+    preset.transport === 'stdio'
+      ? `${preset.command ?? ''} ${(preset.args ?? []).join(' ')}`.trim()
+      : preset.url ?? preset.transport;
   return (
     <button
       onClick={onAdd}
