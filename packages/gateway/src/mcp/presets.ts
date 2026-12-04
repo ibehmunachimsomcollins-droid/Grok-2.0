@@ -33,9 +33,11 @@ export interface McpServerPreset {
   /** Short install hint shown above the action button. */
   installHint: string;
   /** Transport shape used to create the server row. */
-  transport: 'stdio';
-  command: string;
-  args: string[];
+  transport: 'stdio' | 'sse' | 'streamable-http';
+  command?: string;
+  args?: string[];
+  url?: string;
+  headers?: Record<string, string>;
   /** Env vars the preset accepts. Required ones must be supplied at install. */
   env: PresetEnvVar[];
   /**
@@ -46,6 +48,31 @@ export interface McpServerPreset {
 }
 
 export const MCP_SERVER_PRESETS: readonly McpServerPreset[] = [
+  {
+    id: 'github',
+    defaultName: 'github',
+    displayName: 'GitHub',
+    description:
+      'Official GitHub-hosted MCP server. Lets Grok inspect repositories and code, create branches and commits, manage pull requests, and inspect GitHub Actions.',
+    category: 'devtools',
+    homepage: 'https://github.com/github/github-mcp-server',
+    installHint:
+      'Create a fine-grained GitHub token limited to this repository. Grant Contents read/write, Pull requests read/write, Actions read, and Metadata read. The token is stored server-side and never returned by the API.',
+    transport: 'streamable-http',
+    url: 'https://api.githubcopilot.com/mcp/',
+    headers: {
+      'X-MCP-Toolsets': 'repos,issues,pull_requests,actions',
+    },
+    env: [
+      {
+        name: 'GITHUB_PERSONAL_ACCESS_TOKEN',
+        description: 'Fine-grained GitHub personal access token for the Grok-2.0 repository.',
+        kind: 'secret',
+        required: true,
+      },
+    ],
+  },
+
   // ===========================================================================
   // Browser automation
   // ===========================================================================
@@ -225,10 +252,12 @@ export function getMcpPreset(id: string): McpServerPreset | undefined {
 interface ResolvedPresetInstall {
   name: string;
   displayName: string;
-  transport: 'stdio';
-  command: string;
+  transport: 'stdio' | 'sse' | 'streamable-http';
+  command?: string;
   args: string[];
   env: Record<string, string>;
+  url?: string;
+  headers: Record<string, string>;
   enabled: boolean;
   autoConnect: boolean;
 }
@@ -263,13 +292,22 @@ export function resolvePresetInstall(
     if (declaredNames.has(k) && typeof v === 'string' && v.length > 0) filteredEnv[k] = v;
   }
 
+  const headers = { ...(preset.headers ?? {}) };
+  const githubToken = filteredEnv.GITHUB_PERSONAL_ACCESS_TOKEN;
+  if (githubToken) {
+    headers.Authorization = `Bearer ${githubToken}`;
+    delete filteredEnv.GITHUB_PERSONAL_ACCESS_TOKEN;
+  }
+
   return {
     name: overrides.name?.trim() || preset.defaultName,
     displayName: overrides.displayName?.trim() || preset.displayName,
-    transport: 'stdio',
+    transport: preset.transport,
     command: preset.command,
-    args: [...preset.args, ...(overrides.extraArgs ?? [])],
+    args: [...(preset.args ?? []), ...(overrides.extraArgs ?? [])],
     env: filteredEnv,
+    url: preset.url,
+    headers,
     enabled: overrides.enabled ?? true,
     autoConnect: overrides.autoConnect ?? true,
   };
