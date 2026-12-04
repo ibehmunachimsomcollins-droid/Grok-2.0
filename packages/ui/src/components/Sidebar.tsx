@@ -118,7 +118,16 @@ export function Sidebar({
     // Keep the full configured navigation. The chat-only shell previously filtered
     // this list down to three entries, hiding existing workspace, tool and integration pages.
     const sections = [...(sidebarSections ?? DEFAULT_SIDEBAR_SECTIONS)];
-    const requiredSections = ['/', '/history', 'workspaces', 'tools', '/agentic', '/mcp-servers', '/connected-apps', 'recents'];
+    const requiredSections = [
+      '/',
+      '/history',
+      'workspaces',
+      'tools',
+      '/agentic',
+      '/mcp-servers',
+      '/connected-apps',
+      'recents',
+    ];
     let nextOrder = Math.max(-1, ...sections.map((section) => section.order)) + 1;
     for (const id of requiredSections) {
       if (!sections.some((section) => section.id === id)) {
@@ -190,11 +199,21 @@ export function Sidebar({
         <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-zinc-500 to-zinc-950 shadow-lg">
           <svg viewBox="0 0 40 40" className="h-7 w-7" fill="none" aria-hidden="true">
             <circle cx="20" cy="20" r="9" stroke="#f4f4f5" strokeWidth="2.2"/>
-            <ellipse cx="20" cy="20" rx="18" ry="6.5" transform="rotate(-28 20 20)" stroke="#d4d4d8" strokeWidth="2"/>
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="18"
+              ry="6.5"
+              transform="rotate(-28 20 20)"
+              stroke="#d4d4d8"
+              strokeWidth="2"
+            />
           </svg>
         </div>
         <div>
-          <div className="text-base font-semibold tracking-wide text-text-primary dark:text-dark-text-primary">Grok 2.0</div>
+          <div className="text-base font-semibold tracking-wide text-text-primary dark:text-dark-text-primary">
+            Grok 2.0
+          </div>
           <div className="text-xs text-text-muted dark:text-dark-text-muted">AI Assistant</div>
         </div>
       </div>
