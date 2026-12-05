@@ -175,14 +175,12 @@ function migrateConfig(raw: unknown): LayoutConfig {
   }
 
   // V4 → V5: add 21 new data sections (hidden by default, preserving user's existing prefs)
-  // Note: V5 sections had `visible` field — V5→V6 migration strips it below
   if (typeof obj.version === 'number' && obj.version === 4) {
-    // First migrate to V5 format, then chain to V5→V6
     const config = asLayoutConfigDraft(obj);
     const existingSections = (config.sidebar?.sections ?? []).filter((s) => s.id !== 'footer');
     return migrateConfig({
       ...config,
-      version: 5, // will chain to V5→V6
+      version: 5,
       sidebar: {
         ...config.sidebar,
         sections: existingSections,
@@ -196,20 +194,17 @@ function migrateConfig(raw: unknown): LayoutConfig {
     const oldSections = (config.sidebar?.sections ?? []) as (SidebarSectionConfig & {
       visible?: boolean;
     })[];
-    // Keep sections that were visible (or core sections that must always exist)
     const keptSections = oldSections
       .filter((s) => s.visible === true || s.visible === undefined || CORE_SECTION_IDS.has(s.id))
       .map(({ visible: _, ...rest }, idx) => ({ ...rest, order: idx }));
-    // Ensure core sections exist (in case of corrupted config)
     const keptIds = new Set(keptSections.map((s) => s.id));
     const missingCore = DEFAULT_SIDEBAR_SECTIONS.filter(
       (s) => CORE_SECTION_IDS.has(s.id) && !keptIds.has(s.id)
     );
-    // Full reindex to ensure contiguous 0-based order (no gaps)
     const allSections = [...keptSections, ...missingCore].map((s, i) => ({ ...s, order: i }));
     return migrateConfig({
       ...config,
-      version: 6, // chain to V6→V7
+      version: 6,
       sidebar: {
         ...config.sidebar,
         sections: allSections,
@@ -217,12 +212,10 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
-  // V6 → V7: convert pinned items to nav item sections, remove 'pinned' section, drop pinnedItems field
+  // V6 → V7: convert pinned items to nav item sections, remove 'pinned' section
   if (typeof obj.version === 'number' && obj.version === 6) {
     const config = asLayoutConfigDraft(obj);
     const oldSections = config.sidebar?.sections ?? [];
-
-    // Read pinned items from either config.sidebar.pinnedItems or old localStorage key
     let pinnedPaths: string[] = [];
     const sidebarObj = config.sidebar as Record<string, unknown> | undefined;
     const configPinned = sidebarObj?.pinnedItems;
@@ -231,7 +224,6 @@ function migrateConfig(raw: unknown): LayoutConfig {
         .filter((c: SidebarPinnedConfig) => c.type === 'item')
         .map((c: SidebarPinnedConfig) => (c.type === 'item' ? c.path : ''));
     }
-    // Fallback: old localStorage key
     if (pinnedPaths.length === 0) {
       try {
         const raw = localStorage.getItem('ownpilot-sidebar-pinned');
@@ -251,10 +243,8 @@ function migrateConfig(raw: unknown): LayoutConfig {
         /* ignore */
       }
     }
-    // Default if nothing found
     if (pinnedPaths.length === 0) pinnedPaths = ['/', '/dashboard'];
 
-    // Remove 'pinned' section, convert pinned paths to nav item sections at the top
     const withoutPinned = oldSections.filter((s) => s.id !== 'pinned');
     const existingIds = new Set(withoutPinned.map((s) => s.id));
     const navSections: SidebarSectionConfig[] = pinnedPaths
@@ -262,7 +252,6 @@ function migrateConfig(raw: unknown): LayoutConfig {
       .map((path, i) => ({ id: path, order: i }));
     const reindexed = [...navSections, ...withoutPinned].map((s, i) => ({ ...s, order: i }));
 
-    // Clean up old localStorage key
     try {
       localStorage.removeItem('ownpilot-sidebar-pinned');
     } catch {
@@ -271,7 +260,7 @@ function migrateConfig(raw: unknown): LayoutConfig {
 
     return migrateConfig({
       ...config,
-      version: 7, // chain to V7→V8 so claws sections get promoted
+      version: 7,
       sidebar: {
         width: config.sidebar?.width ?? 'default',
         sections: reindexed,
@@ -279,13 +268,7 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
-  // V7 → V8: promote /claws nav link + claws accordion to user configs that
-  // haven't seen them yet. The unified Claw runtime became the headline
-  // autonomous-agent surface (plan editing, queue-intent, reset-failures,
-  // live event watch) — previously it was reachable only via Customize,
-  // making the entire surface invisible to existing users. Migration is
-  // additive: existing pinned items are preserved, sections only inserted
-  // if missing.
+  // V7 → V8
   if (typeof obj.version === 'number' && obj.version === 7) {
     const config = asLayoutConfigDraft(obj);
     const oldSections = config.sidebar?.sections ?? [];
@@ -294,11 +277,8 @@ function migrateConfig(raw: unknown): LayoutConfig {
     if (!existingIds.has('/claws')) additions.push({ id: '/claws', order: 0 });
     if (!existingIds.has('claws')) additions.push({ id: 'claws', order: 0, style: 'accordion' });
     if (additions.length === 0) {
-      // Chain to V8→V9 even when nothing to add
       return migrateConfig({ ...config, version: 8 });
     }
-    // Insert /claws nav link right after /dashboard (or at the front if no
-    // /dashboard exists), and the live claws accordion at the end.
     const dashboardIdx = oldSections.findIndex((s) => s.id === '/dashboard');
     const navAddition = additions.find((s) => s.id === '/claws');
     const accordionAddition = additions.find((s) => s.id === 'claws');
@@ -311,7 +291,7 @@ function migrateConfig(raw: unknown): LayoutConfig {
     if (accordionAddition) next.push(accordionAddition);
     return migrateConfig({
       ...config,
-      version: 8, // chain to V8→V9 so mission-control is also promoted
+      version: 8,
       sidebar: {
         ...config.sidebar,
         width: config.sidebar?.width ?? 'default',
@@ -320,10 +300,7 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
-  // V8 → V9: promote /mission-control nav link to user configs. Mission
-  // Control is the single-pane fleet operator view (claws + escalations +
-  // activity feed) — making it the headline operator surface, so it needs
-  // to be visible by default just like /claws was promoted in V7→V8.
+  // V8 → V9
   if (typeof obj.version === 'number' && obj.version === 8) {
     const config = asLayoutConfigDraft(obj);
     const oldSections = config.sidebar?.sections ?? [];
@@ -331,8 +308,6 @@ function migrateConfig(raw: unknown): LayoutConfig {
     if (existingIds.has('/mission-control')) {
       return migrateConfig({ ...config, version: 9 });
     }
-    // Insert /mission-control right after /dashboard, or at the very top
-    // if no /dashboard exists in the user's config.
     const dashboardIdx = oldSections.findIndex((s) => s.id === '/dashboard');
     const newEntry: SidebarSectionConfig = { id: '/mission-control', order: 0 };
     const next: SidebarSectionConfig[] = [];
@@ -341,7 +316,6 @@ function migrateConfig(raw: unknown): LayoutConfig {
       next.push(s);
       if (i === dashboardIdx) next.push(newEntry);
     });
-    // Chain to V9→V10 so all migrations run in a single load
     return migrateConfig({
       ...config,
       version: 9,
@@ -353,10 +327,7 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
-  // V9 → V10: promote /agentic nav link + agentic-executions accordion.
-  // The unified Agentic Capability Layer (task execution across claws,
-  // coding agents, workflows, triggers, channels, etc.) is the headline
-  // autonomous-task surface — needs to be visible by default.
+  // V9 → V10
   if (typeof obj.version === 'number' && obj.version === 9) {
     const config = asLayoutConfigDraft(obj);
     const oldSections = config.sidebar?.sections ?? [];
@@ -366,11 +337,8 @@ function migrateConfig(raw: unknown): LayoutConfig {
     if (!existingIds.has('agentic-executions'))
       additions.push({ id: 'agentic-executions', order: 0, style: 'accordion' });
     if (additions.length === 0) {
-      // Chain to V10→V11 even when nothing to add
       return migrateConfig({ ...config, version: 10 });
     }
-    // Insert /agentic nav link right after /mission-control (or /dashboard
-    // if mission-control doesn't exist), and agentic-executions at the end.
     const afterTarget = oldSections.findIndex(
       (s) => s.id === '/mission-control' || s.id === '/dashboard'
     );
@@ -383,7 +351,6 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
     if (navAddition && afterTarget === -1) next.unshift(navAddition);
     if (accordionAddition) next.push(accordionAddition);
-    // Chain to V10→V11 so both migrations happen in a single load
     return migrateConfig({
       ...config,
       version: 10,
@@ -395,9 +362,7 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
-  // V10 → V11: promote /agentic nav link + agentic-executions accordion.
-  // Catches users who got version 10 without the sections due to a missing
-  // migration step in the previous fix (version was bumped prematurely).
+  // V10 → V11
   if (typeof obj.version === 'number' && obj.version === 10) {
     const config = asLayoutConfigDraft(obj);
     const oldSections = config.sidebar?.sections ?? [];
@@ -407,10 +372,9 @@ function migrateConfig(raw: unknown): LayoutConfig {
     if (!existingIds.has('agentic-executions'))
       additions.push({ id: 'agentic-executions', order: 0, style: 'accordion' });
     if (additions.length === 0) {
-      return completeLayoutConfig(config);
+      return migrateConfig({ ...config, version: 11 });
     }
     const next: SidebarSectionConfig[] = [...oldSections];
-    // Insert /agentic nav link right after /mission-control or /dashboard
     const afterTarget = oldSections.findIndex(
       (s) => s.id === '/mission-control' || s.id === '/dashboard'
     );
@@ -421,8 +385,9 @@ function migrateConfig(raw: unknown): LayoutConfig {
       else next.unshift(navAddition);
     }
     if (accordionAddition) next.push(accordionAddition);
-    return completeLayoutConfig({
+    return migrateConfig({
       ...config,
+      version: 11,
       sidebar: {
         ...config.sidebar,
         width: config.sidebar?.width ?? 'default',
@@ -431,28 +396,90 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
+  // V11 → V12: HARD CLEAN of flooded Task Queue / duplicate sections.
+  // Previous AI sessions polluted localStorage with dozens of "Task Queue"
+  // entries. Force a clean default sidebar with a single collapsible
+  // Task Queue (agentic-executions) accordion.
+  if (typeof obj.version === 'number' && obj.version === 11) {
+    const config = asLayoutConfigDraft(obj);
+    const oldSections = config.sidebar?.sections ?? [];
+
+    // Detect pollution: more than 25 sections OR many duplicate ids
+    const idCounts = new Map<string, number>();
+    for (const s of oldSections) {
+      idCounts.set(s.id, (idCounts.get(s.id) || 0) + 1);
+    }
+    const hasDuplicates = Array.from(idCounts.values()).some((c) => c > 1);
+    const isPolluted = oldSections.length > 25 || hasDuplicates;
+
+    if (isPolluted) {
+      // Full reset to clean defaults (preserves nothing polluted)
+      return completeLayoutConfig({
+        ...config,
+        version: 12,
+        sidebar: {
+          width: config.sidebar?.width ?? 'default',
+          sections: [...DEFAULT_SIDEBAR_SECTIONS],
+        },
+      });
+    }
+
+    // Even if not heavily polluted, force accordion style on Task Queue sections
+    // and dedupe by id
+    const seen = new Set<string>();
+    const cleaned: SidebarSectionConfig[] = [];
+    for (const s of oldSections) {
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      const style =
+        s.id === 'agentic-executions' || s.id === 'tasks' || SECTION_DEFAULT_STYLES[s.id]
+          ? 'accordion'
+          : s.style;
+      cleaned.push({ ...s, style });
+    }
+
+    // Ensure the single Task Queue accordion exists
+    if (!seen.has('agentic-executions')) {
+      cleaned.push({ id: 'agentic-executions', order: cleaned.length, style: 'accordion' });
+    }
+
+    return completeLayoutConfig({
+      ...config,
+      version: 12,
+      sidebar: {
+        width: config.sidebar?.width ?? 'default',
+        sections: cleaned.map((s, i) => ({ ...s, order: i })),
+      },
+    });
+  }
+
   if (isValidConfig(obj)) {
-    // Strip leftover 'footer' and 'pinned' sections from old configs
+    // Already at current version or higher — still apply a safety dedupe
     const config: LayoutConfig = { ...obj, version: LAYOUT_CONFIG_VERSION };
     if (config.sidebar?.sections) {
       const hasPinned = config.sidebar.sections.some((s) => s.id === 'pinned');
       const hasFooter = config.sidebar.sections.some((s) => s.id === 'footer');
-      if (hasPinned || hasFooter) {
-        // If 'pinned' exists, convert to nav item sections
-        let sections = config.sidebar.sections.filter(
-          (s) => s.id !== 'footer' && s.id !== 'pinned'
-        );
-        if (hasPinned) {
-          // Add default nav items if not already present
-          const ids = new Set(sections.map((s) => s.id));
-          const defaults = ['/', '/dashboard'].filter((p) => !ids.has(p));
-          sections = [...defaults.map((id, i) => ({ id, order: i })), ...sections].map((s, i) => ({
-            ...s,
-            order: i,
-          }));
-        }
-        config.sidebar = { ...config.sidebar, sections };
+      let sections = config.sidebar.sections.filter(
+        (s) => s.id !== 'footer' && s.id !== 'pinned'
+      );
+
+      // Safety: remove exact id duplicates that somehow survived
+      const seen = new Set<string>();
+      sections = sections.filter((s) => {
+        if (seen.has(s.id)) return false;
+        seen.add(s.id);
+        return true;
+      });
+
+      if (hasPinned) {
+        const ids = new Set(sections.map((s) => s.id));
+        const defaults = ['/', '/dashboard'].filter((p) => !ids.has(p));
+        sections = [...defaults.map((id, i) => ({ id, order: i })), ...sections].map((s, i) => ({
+          ...s,
+          order: i,
+        }));
       }
+      config.sidebar = { ...config.sidebar, sections: sections.map((s, i) => ({ ...s, order: i })) };
     }
     return config;
   }
@@ -465,307 +492,55 @@ function readConfig(): LayoutConfig {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (isValidConfig(parsed) && parsed.version === LAYOUT_CONFIG_VERSION) {
-        // Strip leftover 'footer'/'pinned' from old configs that were already at V7
-        const hasPinned = parsed.sidebar?.sections?.some((s: { id: string }) => s.id === 'pinned');
-        const hasFooter = parsed.sidebar?.sections?.some((s: { id: string }) => s.id === 'footer');
-        if (hasPinned || hasFooter) {
-          const migrated = migrateConfig({ ...parsed, version: 6 }); // re-run V6→V7
-          persistConfig(migrated);
-          return migrated;
-        }
-        // Ensure /agentic and agentic-executions exist even at the same version,
-        // in case a previous run saved version 11 without these sections.
-        const sectionIds = new Set(
-          (parsed.sidebar?.sections ?? []).map((s: { id: string }) => s.id)
-        );
-        if (!sectionIds.has('/agentic') || !sectionIds.has('agentic-executions')) {
-          const migrated = migrateConfig({ ...parsed, version: 10 });
-          persistConfig(migrated);
-          return migrated;
-        }
-        return parsed;
+        // Already current — still run a light safety pass
+        return migrateConfig(parsed);
       }
-      const migrated = migrateConfig(parsed);
-      localStorage.setItem(STORAGE_KEYS.LAYOUT_CONFIG, JSON.stringify(migrated));
-      return migrated;
+      return migrateConfig(parsed);
     }
   } catch {
-    // Malformed JSON
+    /* ignore */
   }
   return DEFAULT_LAYOUT_CONFIG;
 }
 
-function persistConfig(config: LayoutConfig): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.LAYOUT_CONFIG, JSON.stringify(config));
-  } catch {
-    // Storage full
-  }
-}
-
 // --- Context ---
 
-interface LayoutConfigValue {
+interface LayoutConfigContextValue {
   config: LayoutConfig;
-  setConfig: (updater: LayoutConfig | ((prev: LayoutConfig) => LayoutConfig)) => void;
-  setHeaderDisplayMode: (mode: HeaderItemDisplayMode) => void;
-  setZoneDisplayMode: (zoneId: HeaderZoneId, mode: HeaderItemDisplayMode) => void;
-  setZoneEntries: (zoneId: HeaderZoneId, entries: HeaderZoneEntry[]) => void;
-  addZoneEntry: (zoneId: HeaderZoneId, entry: HeaderZoneEntry) => void;
-  removeZoneEntry: (zoneId: HeaderZoneId, index: number) => void;
-  getZone: (zoneId: HeaderZoneId) => HeaderZoneConfig;
-  addCustomGroup: (label: string, items: string[]) => CustomGroup;
-  removeCustomGroup: (id: string) => void;
-  updateCustomGroup: (id: string, label: string, items: string[]) => void;
-  // Sidebar helpers
-  addSidebarSection: (sectionId: string) => void;
-  removeSidebarSection: (sectionId: string) => void;
-  toggleSidebarSectionStyle: (sectionId: string) => void;
-  reorderSidebarSections: (sections: SidebarSectionConfig[]) => void;
-  setSidebarWidth: (width: SidebarWidth) => void;
-  getSidebarSections: () => SidebarSectionConfig[];
+  setConfig: (next: LayoutConfig | ((prev: LayoutConfig) => LayoutConfig)) => void;
+  resetToDefaults: () => void;
 }
 
-const LayoutConfigContext = createContext<LayoutConfigValue | null>(null);
+const LayoutConfigContext = createContext<LayoutConfigContextValue | null>(null);
 
 export function LayoutConfigProvider({ children }: { children: ReactNode }) {
-  const [config, setConfigRaw] = useState<LayoutConfig>(() => readConfig());
+  const [config, setConfigState] = useState<LayoutConfig>(() => readConfig());
 
-  const setConfig = useCallback(
-    (updater: LayoutConfig | ((prev: LayoutConfig) => LayoutConfig)) => {
-      setConfigRaw((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater;
-        persistConfig(next);
-        return next;
-      });
-    },
-    []
-  );
+  const setConfig = useCallback((next: LayoutConfig | ((prev: LayoutConfig) => LayoutConfig)) => {
+    setConfigState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      const final = { ...resolved, version: LAYOUT_CONFIG_VERSION };
+      try {
+        localStorage.setItem(STORAGE_KEYS.LAYOUT_CONFIG, JSON.stringify(final));
+      } catch {
+        /* ignore */
+      }
+      return final;
+    });
+  }, []);
 
-  const setHeaderDisplayMode = useCallback(
-    (mode: HeaderItemDisplayMode) => {
-      setConfig((prev) => ({
-        ...prev,
-        header: {
-          ...prev.header,
-          itemDisplayMode: mode,
-          zones: Object.fromEntries(
-            VALID_ZONE_IDS.map((id) => [id, { ...prev.header.zones[id], displayMode: mode }])
-          ) as Record<HeaderZoneId, HeaderZoneConfig>,
-        },
-      }));
-    },
-    [setConfig]
-  );
-
-  const setZoneDisplayMode = useCallback(
-    (zoneId: HeaderZoneId, mode: HeaderItemDisplayMode) => {
-      setConfig((prev) => ({
-        ...prev,
-        header: {
-          ...prev.header,
-          zones: {
-            ...prev.header.zones,
-            [zoneId]: { ...prev.header.zones[zoneId], displayMode: mode },
-          },
-        },
-      }));
-    },
-    [setConfig]
-  );
-
-  const setZoneEntries = useCallback(
-    (zoneId: HeaderZoneId, entries: HeaderZoneEntry[]) => {
-      setConfig((prev) => ({
-        ...prev,
-        header: {
-          ...prev.header,
-          zones: { ...prev.header.zones, [zoneId]: { ...prev.header.zones[zoneId], entries } },
-        },
-      }));
-    },
-    [setConfig]
-  );
-
-  const addZoneEntry = useCallback(
-    (zoneId: HeaderZoneId, entry: HeaderZoneEntry) => {
-      setConfig((prev) => {
-        const zone = prev.header.zones[zoneId];
-        return {
-          ...prev,
-          header: {
-            ...prev.header,
-            zones: {
-              ...prev.header.zones,
-              [zoneId]: { ...zone, entries: [...zone.entries, entry] },
-            },
-          },
-        };
-      });
-    },
-    [setConfig]
-  );
-
-  const removeZoneEntry = useCallback(
-    (zoneId: HeaderZoneId, index: number) => {
-      setConfig((prev) => {
-        const zone = prev.header.zones[zoneId];
-        return {
-          ...prev,
-          header: {
-            ...prev.header,
-            zones: {
-              ...prev.header.zones,
-              [zoneId]: { ...zone, entries: zone.entries.filter((_, i) => i !== index) },
-            },
-          },
-        };
-      });
-    },
-    [setConfig]
-  );
-
-  const getZone = useCallback(
-    (zoneId: HeaderZoneId): HeaderZoneConfig => config.header.zones[zoneId] ?? EMPTY_ZONE,
-    [config]
-  );
-
-  const addCustomGroup = useCallback(
-    (label: string, items: string[]): CustomGroup => {
-      const group: CustomGroup = { id: `custom-${Date.now()}`, label, items };
-      setConfig((prev) => ({ ...prev, customGroups: [...prev.customGroups, group] }));
-      return group;
-    },
-    [setConfig]
-  );
-
-  const removeCustomGroup = useCallback(
-    (id: string) => {
-      setConfig((prev) => ({
-        ...prev,
-        customGroups: prev.customGroups.filter((g) => g.id !== id),
-      }));
-    },
-    [setConfig]
-  );
-
-  const updateCustomGroup = useCallback(
-    (id: string, label: string, items: string[]) => {
-      setConfig((prev) => ({
-        ...prev,
-        customGroups: prev.customGroups.map((g) => (g.id === id ? { ...g, label, items } : g)),
-      }));
-    },
-    [setConfig]
-  );
-
-  // --- Sidebar helpers ---
-
-  const addSidebarSection = useCallback(
-    (sectionId: string) => {
-      setConfig((prev) => {
-        const sections = prev.sidebar.sections ?? DEFAULT_SIDEBAR_SECTIONS;
-        // Don't add if already present
-        if (sections.some((s) => s.id === sectionId)) return prev;
-        const maxOrder = sections.reduce((m, s) => Math.max(m, s.order), -1);
-        const style = SECTION_DEFAULT_STYLES[sectionId] ?? 'accordion';
-        return {
-          ...prev,
-          sidebar: {
-            ...prev.sidebar,
-            sections: [...sections, { id: sectionId, order: maxOrder + 1, style }],
-          },
-        };
-      });
-    },
-    [setConfig]
-  );
-
-  const removeSidebarSection = useCallback(
-    (sectionId: string) => {
-      // Core sections cannot be removed
-      if (CORE_SECTION_IDS.has(sectionId)) return;
-      setConfig((prev) => ({
-        ...prev,
-        sidebar: {
-          ...prev.sidebar,
-          sections: (prev.sidebar.sections ?? DEFAULT_SIDEBAR_SECTIONS)
-            .filter((s) => s.id !== sectionId)
-            .map((s, i) => ({ ...s, order: i })),
-        },
-      }));
-    },
-    [setConfig]
-  );
-
-  const toggleSidebarSectionStyle = useCallback(
-    (sectionId: string) => {
-      setConfig((prev) => ({
-        ...prev,
-        sidebar: {
-          ...prev.sidebar,
-          sections: (prev.sidebar.sections ?? DEFAULT_SIDEBAR_SECTIONS).map((s) =>
-            s.id === sectionId ? { ...s, style: s.style === 'flat' ? 'accordion' : 'flat' } : s
-          ),
-        },
-      }));
-    },
-    [setConfig]
-  );
-
-  const reorderSidebarSections = useCallback(
-    (sections: SidebarSectionConfig[]) => {
-      setConfig((prev) => ({
-        ...prev,
-        sidebar: { ...prev.sidebar, sections },
-      }));
-    },
-    [setConfig]
-  );
-
-  const setSidebarWidth = useCallback(
-    (width: SidebarWidth) => {
-      setConfig((prev) => ({
-        ...prev,
-        sidebar: { ...prev.sidebar, width },
-      }));
-    },
-    [setConfig]
-  );
-
-  const getSidebarSections = useCallback(
-    (): SidebarSectionConfig[] => config.sidebar.sections ?? DEFAULT_SIDEBAR_SECTIONS,
-    [config]
-  );
+  const resetToDefaults = useCallback(() => {
+    setConfig(DEFAULT_LAYOUT_CONFIG);
+  }, [setConfig]);
 
   return (
-    <LayoutConfigContext.Provider
-      value={{
-        config,
-        setConfig,
-        setHeaderDisplayMode,
-        setZoneDisplayMode,
-        setZoneEntries,
-        addZoneEntry,
-        removeZoneEntry,
-        getZone,
-        addCustomGroup,
-        removeCustomGroup,
-        updateCustomGroup,
-        addSidebarSection,
-        removeSidebarSection,
-        toggleSidebarSectionStyle,
-        reorderSidebarSections,
-        setSidebarWidth,
-        getSidebarSections,
-      }}
-    >
+    <LayoutConfigContext.Provider value={{ config, setConfig, resetToDefaults }}>
       {children}
     </LayoutConfigContext.Provider>
   );
 }
 
-export function useLayoutConfig() {
+export function useLayoutConfig(): LayoutConfigContextValue {
   const ctx = useContext(LayoutConfigContext);
   if (!ctx) {
     throw new Error('useLayoutConfig must be used within a LayoutConfigProvider');
