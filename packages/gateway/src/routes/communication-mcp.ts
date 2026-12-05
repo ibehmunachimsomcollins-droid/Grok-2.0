@@ -54,7 +54,7 @@ const TOOLS = [
       required: ['task_id'],
     },
   },
-] as const;
+];
 
 function jsonText(value: unknown): string {
   return JSON.stringify(value, null, 2);
