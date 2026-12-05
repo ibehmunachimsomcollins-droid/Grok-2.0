@@ -958,7 +958,6 @@ export function ConnectedAppsPage() {
               </button>
             )}
           </section>
-          )}
         </div>
       )}
     </div>
