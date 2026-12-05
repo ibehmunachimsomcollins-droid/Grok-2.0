@@ -764,9 +764,7 @@ export async function processStreamingViaBus(
   // browser receives HTTP 200, renders an empty assistant bubble, and the user
   // sees no answer even though the pipeline completed. Reconcile the final
   // response with the text already sent over SSE and send any missing tail.
-  const completedContent = stripThinkOrRecover(
-    result.response.content || state.streamedContent
-  );
+  const completedContent = stripThinkOrRecover(result.response.content || state.streamedContent);
   const alreadySent = state.sentContentLength;
   if (completedContent && completedContent.length > alreadySent) {
     const missingDelta = completedContent.slice(alreadySent);
@@ -793,7 +791,8 @@ export async function processStreamingViaBus(
     // Never silently turn a failed/empty model completion into a blank bubble.
     await sseStream.writeSSE({
       data: JSON.stringify({
-        error: 'The model completed without returning any text. Check the provider response and model availability, then retry.',
+        error:
+          'The model completed without returning any text. Check the provider response and model availability, then retry.',
       }),
       event: 'error',
     });

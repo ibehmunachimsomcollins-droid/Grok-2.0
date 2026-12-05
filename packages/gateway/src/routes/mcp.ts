@@ -340,7 +340,10 @@ mcpRoutes.post('/presets/:id/install', async (c) => {
     wsGateway.broadcast('data:changed', { entity: 'mcp_server', action: 'created', id: server.id });
     return apiResponse(
       c,
-      { server: redactMcpServer(server), preset: { id: preset.id, displayName: preset.displayName } },
+      {
+        server: redactMcpServer(server),
+        preset: { id: preset.id, displayName: preset.displayName },
+      },
       201
     );
   } catch (err) {

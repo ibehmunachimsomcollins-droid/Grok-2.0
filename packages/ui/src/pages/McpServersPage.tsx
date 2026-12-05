@@ -403,7 +403,7 @@ function PresetCard({
   const commandLine =
     preset.transport === 'stdio'
       ? `${preset.command ?? ''} ${(preset.args ?? []).join(' ')}`.trim()
-      : preset.url ?? preset.transport;
+      : (preset.url ?? preset.transport);
   return (
     <button
       onClick={onAdd}
@@ -888,9 +888,14 @@ export function McpServersPage() {
         const parsedUrl = new URL(form.url);
         if (
           parsedUrl.protocol !== 'https:' &&
-          !(parsedUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsedUrl.hostname))
+          !(
+            parsedUrl.protocol === 'http:' &&
+            ['localhost', '127.0.0.1'].includes(parsedUrl.hostname)
+          )
         ) {
-          throw new Error('Remote MCP servers must use HTTPS (HTTP is allowed only for localhost).');
+          throw new Error(
+            'Remote MCP servers must use HTTPS (HTTP is allowed only for localhost).'
+          );
         }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Enter a valid MCP server URL');
@@ -962,7 +967,9 @@ export function McpServersPage() {
       }
       fetchServers();
     } catch (err) {
-      toast.error(`Failed to save connector: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      toast.error(
+        `Failed to save connector: ${err instanceof Error ? err.message : 'Unknown error'}`
+      );
     }
   };
 

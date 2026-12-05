@@ -877,7 +877,9 @@ export function ConnectedAppsPage() {
             )}
 
             {mcpLoading && (
-              <p className="text-xs text-text-muted dark:text-dark-text-muted">Loading custom connectors…</p>
+              <p className="text-xs text-text-muted dark:text-dark-text-muted">
+                Loading custom connectors…
+              </p>
             )}
 
             {showCustomMcp ? (

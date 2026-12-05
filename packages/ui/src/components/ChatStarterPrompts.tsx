@@ -25,11 +25,7 @@ const actions = [
   },
 ];
 
-export function ChatStarterPrompts({
-  show,
-  onSend,
-  onDraftQuestions,
-}: ChatStarterPromptsProps) {
+export function ChatStarterPrompts({ show, onSend, onDraftQuestions }: ChatStarterPromptsProps) {
   if (!show) return null;
 
   return (
@@ -44,9 +40,29 @@ export function ChatStarterPrompts({
                 <stop offset="1" stopColor="#18181b" />
               </linearGradient>
             </defs>
-            <circle cx="50" cy="50" r="24" fill="url(#grok-planet)" stroke="#e4e4e7" strokeWidth="1.5" />
-            <ellipse cx="50" cy="50" rx="45" ry="14" transform="rotate(-28 50 50)" stroke="#d4d4d8" strokeWidth="4" />
-            <path d="M8 62c10-8 21-12 33-13" stroke="#71717a" strokeWidth="2" strokeLinecap="round" />
+            <circle
+              cx="50"
+              cy="50"
+              r="24"
+              fill="url(#grok-planet)"
+              stroke="#e4e4e7"
+              strokeWidth="1.5"
+            />
+            <ellipse
+              cx="50"
+              cy="50"
+              rx="45"
+              ry="14"
+              transform="rotate(-28 50 50)"
+              stroke="#d4d4d8"
+              strokeWidth="4"
+            />
+            <path
+              d="M8 62c10-8 21-12 33-13"
+              stroke="#71717a"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
           </svg>
         </div>
 
