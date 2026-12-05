@@ -446,10 +446,11 @@ async function main() {
   // Initialize MCP Client Service — auto-connect configured external MCP servers
   try {
     const { mcpClientService } = await import('./services/mcp/client.js');
-    await mcpClientService.autoConnect();
-
-    // 9. MCP Client Service — also installed on the core capability singleton
+    // Register the service before auto-connect. autoConnect() can fail when an
+    // external MCP server is unavailable, but REST routes still need the client
+    // service to report connection state for the configured server list.
     installService(Services.McpClient, mcpClientService, setMcpClientService);
+    await mcpClientService.autoConnect();
   } catch (err) {
     log.warn('MCP auto-connect had errors', { error: String(err) });
   }
