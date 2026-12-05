@@ -7,7 +7,6 @@
  */
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -57,10 +56,10 @@ class McpClientService implements IMcpClientService {
 
     await repo.updateStatus(server.id, 'connecting');
 
-    let transport: ReturnType<typeof this.createTransport> | undefined;
+    let transport: Transport | undefined;
     try {
       // Create transport based on type
-      transport = this.createTransport(server);
+      transport = await this.createTransport(server);
 
       // Create MCP client
       const client = new Client({ name: 'OwnPilot', version: '1.0.0' }, { capabilities: {} });
@@ -294,13 +293,19 @@ class McpClientService implements IMcpClientService {
     log.info(`Cleaned up MCP server "${serverName}" after unexpected disconnect`);
   }
 
-  private createTransport(server: McpServerRecord): Transport {
+  private async createTransport(server: McpServerRecord): Promise<Transport> {
     switch (server.transport) {
       case 'stdio': {
         if (!server.command) {
           throw new Error('stdio transport requires a command');
         }
 
+        // Keep the process-spawning dependency out of the HTTP/SSE code path.
+        // Some Node ESM environments cannot load cross-spawn's default export,
+        // which would otherwise prevent all MCP transports from initializing.
+        const { StdioClientTransport } = await import(
+          '@modelcontextprotocol/sdk/client/stdio.js'
+        );
         return new StdioClientTransport({
           command: server.command,
           args: server.args,
