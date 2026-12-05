@@ -487,6 +487,22 @@ interface LayoutConfigContextValue {
   config: LayoutConfig;
   setConfig: (next: LayoutConfig | ((prev: LayoutConfig) => LayoutConfig)) => void;
   resetToDefaults: () => void;
+  getZone: (zoneId: HeaderZoneId) => HeaderZoneConfig;
+  setZoneDisplayMode: (zoneId: HeaderZoneId, mode: HeaderItemDisplayMode) => void;
+  setZoneEntries: (zoneId: HeaderZoneId, entries: HeaderZoneEntry[]) => void;
+  addZoneEntry: (zoneId: HeaderZoneId, entry: HeaderZoneEntry) => void;
+  removeZoneEntry: (zoneId: HeaderZoneId, index: number) => void;
+  getSidebarSections: () => SidebarSectionConfig[];
+  setSidebarSections: (sections: SidebarSectionConfig[]) => void;
+  addSidebarSection: (section: SidebarSectionConfig) => void;
+  removeSidebarSection: (id: string) => void;
+  reorderSidebarSections: (fromIndex: number, toIndex: number) => void;
+  toggleSidebarSectionStyle: (id: string) => void;
+  setSidebarWidth: (width: SidebarWidth) => void;
+  setHeaderDisplayMode: (mode: HeaderItemDisplayMode) => void;
+  addCustomGroup: (group: CustomGroup) => void;
+  removeCustomGroup: (id: string) => void;
+  updateCustomGroup: (id: string, updates: Partial<CustomGroup>) => void;
 }
 
 const LayoutConfigContext = createContext<LayoutConfigContextValue | null>(null);
@@ -511,8 +527,233 @@ export function LayoutConfigProvider({ children }: { children: ReactNode }) {
     setConfig(DEFAULT_LAYOUT_CONFIG);
   }, [setConfig]);
 
+  const getZone = useCallback(
+    (zoneId: HeaderZoneId) => config.header.zones[zoneId] ?? EMPTY_ZONE,
+    [config]
+  );
+
+  const setZoneDisplayMode = useCallback(
+    (zoneId: HeaderZoneId, mode: HeaderItemDisplayMode) => {
+      setConfig((prev) => ({
+        ...prev,
+        header: {
+          ...prev.header,
+          zones: {
+            ...prev.header.zones,
+            [zoneId]: { ...prev.header.zones[zoneId], displayMode: mode },
+          },
+        },
+      }));
+    },
+    [setConfig]
+  );
+
+  const setZoneEntries = useCallback(
+    (zoneId: HeaderZoneId, entries: HeaderZoneEntry[]) => {
+      setConfig((prev) => ({
+        ...prev,
+        header: {
+          ...prev.header,
+          zones: {
+            ...prev.header.zones,
+            [zoneId]: { ...prev.header.zones[zoneId], entries },
+          },
+        },
+      }));
+    },
+    [setConfig]
+  );
+
+  const addZoneEntry = useCallback(
+    (zoneId: HeaderZoneId, entry: HeaderZoneEntry) => {
+      setConfig((prev) => {
+        const zone = prev.header.zones[zoneId] ?? EMPTY_ZONE;
+        return {
+          ...prev,
+          header: {
+            ...prev.header,
+            zones: {
+              ...prev.header.zones,
+              [zoneId]: { ...zone, entries: [...zone.entries, entry] },
+            },
+          },
+        };
+      });
+    },
+    [setConfig]
+  );
+
+  const removeZoneEntry = useCallback(
+    (zoneId: HeaderZoneId, index: number) => {
+      setConfig((prev) => {
+        const zone = prev.header.zones[zoneId] ?? EMPTY_ZONE;
+        return {
+          ...prev,
+          header: {
+            ...prev.header,
+            zones: {
+              ...prev.header.zones,
+              [zoneId]: {
+                ...zone,
+                entries: zone.entries.filter((_, i) => i !== index),
+              },
+            },
+          },
+        };
+      });
+    },
+    [setConfig]
+  );
+
+  const getSidebarSections = useCallback(() => config.sidebar.sections, [config]);
+
+  const setSidebarSections = useCallback(
+    (sections: SidebarSectionConfig[]) => {
+      setConfig((prev) => ({
+        ...prev,
+        sidebar: { ...prev.sidebar, sections },
+      }));
+    },
+    [setConfig]
+  );
+
+  const addSidebarSection = useCallback(
+    (section: SidebarSectionConfig) => {
+      setConfig((prev) => ({
+        ...prev,
+        sidebar: {
+          ...prev.sidebar,
+          sections: [...prev.sidebar.sections, section],
+        },
+      }));
+    },
+    [setConfig]
+  );
+
+  const removeSidebarSection = useCallback(
+    (id: string) => {
+      setConfig((prev) => ({
+        ...prev,
+        sidebar: {
+          ...prev.sidebar,
+          sections: prev.sidebar.sections.filter((s) => s.id !== id),
+        },
+      }));
+    },
+    [setConfig]
+  );
+
+  const reorderSidebarSections = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      setConfig((prev) => {
+        const sections = [...prev.sidebar.sections];
+        const [moved] = sections.splice(fromIndex, 1);
+        sections.splice(toIndex, 0, moved);
+        return {
+          ...prev,
+          sidebar: {
+            ...prev.sidebar,
+            sections: sections.map((s, i) => ({ ...s, order: i })),
+          },
+        };
+      });
+    },
+    [setConfig]
+  );
+
+  const toggleSidebarSectionStyle = useCallback(
+    (id: string) => {
+      setConfig((prev) => ({
+        ...prev,
+        sidebar: {
+          ...prev.sidebar,
+          sections: prev.sidebar.sections.map((s) =>
+            s.id === id
+              ? { ...s, style: s.style === 'accordion' ? 'flat' : 'accordion' }
+              : s
+          ),
+        },
+      }));
+    },
+    [setConfig]
+  );
+
+  const setSidebarWidth = useCallback(
+    (width: SidebarWidth) => {
+      setConfig((prev) => ({
+        ...prev,
+        sidebar: { ...prev.sidebar, width },
+      }));
+    },
+    [setConfig]
+  );
+
+  const setHeaderDisplayMode = useCallback(
+    (mode: HeaderItemDisplayMode) => {
+      setConfig((prev) => ({
+        ...prev,
+        header: { ...prev.header, itemDisplayMode: mode },
+      }));
+    },
+    [setConfig]
+  );
+
+  const addCustomGroup = useCallback(
+    (group: CustomGroup) => {
+      setConfig((prev) => ({
+        ...prev,
+        customGroups: [...prev.customGroups, group],
+      }));
+    },
+    [setConfig]
+  );
+
+  const removeCustomGroup = useCallback(
+    (id: string) => {
+      setConfig((prev) => ({
+        ...prev,
+        customGroups: prev.customGroups.filter((g) => g.id !== id),
+      }));
+    },
+    [setConfig]
+  );
+
+  const updateCustomGroup = useCallback(
+    (id: string, updates: Partial<CustomGroup>) => {
+      setConfig((prev) => ({
+        ...prev,
+        customGroups: prev.customGroups.map((g) =>
+          g.id === id ? { ...g, ...updates } : g
+        ),
+      }));
+    },
+    [setConfig]
+  );
+
   return (
-    <LayoutConfigContext.Provider value={{ config, setConfig, resetToDefaults }}>
+    <LayoutConfigContext.Provider
+      value={{
+        config,
+        setConfig,
+        resetToDefaults,
+        getZone,
+        setZoneDisplayMode,
+        setZoneEntries,
+        addZoneEntry,
+        removeZoneEntry,
+        getSidebarSections,
+        setSidebarSections,
+        addSidebarSection,
+        removeSidebarSection,
+        reorderSidebarSections,
+        toggleSidebarSectionStyle,
+        setSidebarWidth,
+        setHeaderDisplayMode,
+        addCustomGroup,
+        removeCustomGroup,
+        updateCustomGroup,
+      }}
+    >
       {children}
     </LayoutConfigContext.Provider>
   );
