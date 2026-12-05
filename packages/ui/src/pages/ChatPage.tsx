@@ -271,14 +271,11 @@ export function ChatPage() {
                 )}
               </h2>
               <p className="text-sm text-text-muted dark:text-dark-text-muted">
-                {isChannelMode ? (
-                  `${activeConv?.channelSenderName ? `with ${activeConv.channelSenderName} · ` : ''}Messages go to ${activeConv?.channelPlatform ?? 'channel'}`
-                ) : (
-                  'Your AI assistant'
-                )}
+                {isChannelMode
+                  ? `${activeConv?.channelSenderName ? `with ${activeConv.channelSenderName} · ` : ''}Messages go to ${activeConv?.channelPlatform ?? 'channel'}`
+                  : 'Your AI assistant'}
               </p>
             </div>
-
           </div>
 
           <div className="relative">

@@ -11,35 +11,35 @@
  */
 @theme {
   /* Accent that pops */
-  --color-primary: #2F6BFF;
-  --color-primary-dark: #1E54E0;
+  --color-primary: #2f6bff;
+  --color-primary-dark: #1e54e0;
   --color-secondary: #64748b;
-  --color-success: #3DDC97;
-  --color-warning: #FFB020;
-  --color-error: #FF5C5C;
+  --color-success: #3ddc97;
+  --color-warning: #ffb020;
+  --color-error: #ff5c5c;
 
   /* Light mode – Warm Off-White + Deep Charcoal */
-  --color-bg-primary: #F7F4EF;
-  --color-bg-secondary: #FFFFFF;
-  --color-bg-tertiary: #EFEBE4;
+  --color-bg-primary: #f7f4ef;
+  --color-bg-secondary: #ffffff;
+  --color-bg-tertiary: #efebe4;
 
-  --color-text-primary: #1A1A1A;
-  --color-text-secondary: #5C564F;
-  --color-text-muted: #9C958C;
+  --color-text-primary: #1a1a1a;
+  --color-text-secondary: #5c564f;
+  --color-text-muted: #9c958c;
 
-  --color-border: #E5DFD6;
-  --color-border-focus: #2F6BFF;
+  --color-border: #e5dfd6;
+  --color-border-focus: #2f6bff;
 
   /* Dark mode – Charcoal + Soft Sand */
   --color-dark-bg-primary: #141414;
-  --color-dark-bg-secondary: #1C1C1C;
-  --color-dark-bg-tertiary: #2A2A2A;
+  --color-dark-bg-secondary: #1c1c1c;
+  --color-dark-bg-tertiary: #2a2a2a;
 
-  --color-dark-text-primary: #E8E0D5;
-  --color-dark-text-secondary: #C4B8A8;
-  --color-dark-text-muted: #8A8073;
+  --color-dark-text-primary: #e8e0d5;
+  --color-dark-text-secondary: #c4b8a8;
+  --color-dark-text-muted: #8a8073;
 
-  --color-dark-border: #2A2A2A;
+  --color-dark-border: #2a2a2a;
 
   /* Shadows */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.06);
@@ -87,18 +87,18 @@ html.dark body {
  */
 .claude {
   --color-dark-bg-primary: #141414;
-  --color-dark-bg-secondary: #1C1C1C;
-  --color-dark-bg-tertiary: #2A2A2A;
+  --color-dark-bg-secondary: #1c1c1c;
+  --color-dark-bg-tertiary: #2a2a2a;
 
-  --color-dark-text-primary: #E8E0D5;
-  --color-dark-text-secondary: #C4B8A8;
-  --color-dark-text-muted: #8A8073;
+  --color-dark-text-primary: #e8e0d5;
+  --color-dark-text-secondary: #c4b8a8;
+  --color-dark-text-muted: #8a8073;
 
-  --color-dark-border: #2A2A2A;
+  --color-dark-border: #2a2a2a;
 
   /* Electric Blue as the single pop accent */
-  --color-primary: #2F6BFF;
-  --color-primary-dark: #1E54E0;
+  --color-primary: #2f6bff;
+  --color-primary-dark: #1e54e0;
 
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);

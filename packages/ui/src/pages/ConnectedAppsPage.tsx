@@ -16,8 +16,9 @@ import {
   Shield,
   Lock,
 } from '../components/icons';
-import { composioApi } from '../api';
+import { composioApi, mcpApi } from '../api';
 import type { ComposioApp, ComposioConnection } from '../api/endpoints/composio';
+import type { McpServer } from '../api/endpoints/mcp';
 import { useSkipHome } from '../hooks/useSkipHome';
 import { safeExternalHref } from '../utils/safe-url';
 
@@ -349,6 +350,13 @@ export function ConnectedAppsPage() {
   const [connectingApp, setConnectingApp] = useState<string | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
+  const [mcpLoading, setMcpLoading] = useState(true);
+  const [showCustomMcp, setShowCustomMcp] = useState(false);
+  const [customMcpName, setCustomMcpName] = useState('');
+  const [customMcpUrl, setCustomMcpUrl] = useState('');
+  const [customMcpToken, setCustomMcpToken] = useState('');
+  const [savingMcp, setSavingMcp] = useState(false);
   const pollTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // Clear poll timers on unmount to prevent state updates on unmounted component
@@ -385,6 +393,21 @@ export function ConnectedAppsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const loadMcpServers = useCallback(async () => {
+    try {
+      const result = await mcpApi.list();
+      setMcpServers(result.servers);
+    } catch {
+      // The Composio catalog remains usable if the MCP endpoint is unavailable.
+    } finally {
+      setMcpLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMcpServers();
+  }, [loadMcpServers]);
 
   // Handle OAuth callback redirect
   useEffect(() => {
@@ -459,6 +482,82 @@ export function ConnectedAppsPage() {
     }
   };
 
+  const handleAddCustomMcp = async () => {
+    const displayName = customMcpName.trim();
+    const url = customMcpUrl.trim();
+    if (!displayName || !url) {
+      toast.error('Enter a connector name and MCP server URL.');
+      return;
+    }
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      toast.error('Enter a valid MCP server URL.');
+      return;
+    }
+    if (
+      parsedUrl.protocol !== 'https:' &&
+      !(parsedUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsedUrl.hostname))
+    ) {
+      toast.error('Remote MCP servers must use HTTPS.');
+      return;
+    }
+
+    const slug =
+      displayName
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-|-$/g, '') || 'custom-mcp';
+
+    setSavingMcp(true);
+    try {
+      const server = await mcpApi.create({
+        name: slug,
+        displayName,
+        transport: 'streamable-http',
+        url,
+        headers: customMcpToken.trim()
+          ? { Authorization: `Bearer ${customMcpToken.trim()}` }
+          : undefined,
+        enabled: true,
+        autoConnect: true,
+      });
+
+      setShowCustomMcp(false);
+      setCustomMcpName('');
+      setCustomMcpUrl('');
+      setCustomMcpToken('');
+
+      try {
+        const connected = await mcpApi.connect(server.id);
+        toast.success(
+          `Connected ${displayName} — ${connected.toolCount} tools discovered and available to the AI.`
+        );
+      } catch (err) {
+        toast.error(
+          `${displayName} was saved, but could not connect: ${err instanceof Error ? err.message : 'Unknown error'}`
+        );
+      }
+      await loadMcpServers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to add custom connector');
+    } finally {
+      setSavingMcp(false);
+    }
+  };
+
+  const handleDisconnectMcp = async (server: McpServer) => {
+    try {
+      await mcpApi.disconnect(server.id);
+      toast.success(`Disconnected ${server.displayName}`);
+      await loadMcpServers();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to disconnect MCP server');
+    }
+  };
+
   // =========================================================================
   // Derived state — merge dynamic + static catalogs, dedupe by slug
   // =========================================================================
@@ -498,10 +597,10 @@ export function ConnectedAppsPage() {
       <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-            Connected Apps
+            Connectors
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            Manage 500+ app integrations via Composio
+            Connect apps with OAuth or add any remote MCP server
           </p>
         </div>
         <button
@@ -542,7 +641,7 @@ export function ConnectedAppsPage() {
               { icon: Shield, color: 'text-violet-500 bg-violet-500/10' },
             ]}
             title="Connect Your Favorite Apps"
-            subtitle="Integrate third-party services with your AI — Google, GitHub, Slack, and more. OAuth-based secure connections."
+            subtitle="Connect third-party apps with OAuth, or add any remote MCP server to give your AI more tools."
             cta={{
               label: 'View Connected Apps',
               icon: Link,
@@ -714,6 +813,153 @@ export function ConnectedAppsPage() {
               )}
             </section>
           )}
+
+          {/* Custom MCP connectors — independent of Composio configuration */}
+          <section className="space-y-3 border-t border-border dark:border-dark-border pt-6">
+            <div>
+              <h3 className="text-base font-semibold text-text-primary dark:text-dark-text-primary">
+                Custom Connectors
+              </h3>
+              <p className="text-xs text-text-muted dark:text-dark-text-muted mt-1">
+                Connect any remote MCP server. Its discovered tools become available to the AI.
+              </p>
+            </div>
+
+            {mcpServers.length > 0 && (
+              <div className="space-y-2">
+                {mcpServers.map((server) => (
+                  <div
+                    key={server.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary p-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm text-text-primary dark:text-dark-text-primary">
+                        {server.displayName}
+                      </div>
+                      <div className="text-xs text-text-muted dark:text-dark-text-muted">
+                        {server.status === 'connected' || server.connected
+                          ? `Connected · ${server.toolCount} tools`
+                          : server.status === 'error'
+                            ? 'Connection error'
+                            : 'Not connected'}
+                      </div>
+                    </div>
+                    {server.connected || server.status === 'connected' ? (
+                      <button
+                        onClick={() => handleDisconnectMcp(server)}
+                        className="text-xs font-medium text-text-muted dark:text-dark-text-muted hover:text-error"
+                      >
+                        Disconnect
+                      </button>
+                    ) : (
+                      <button
+                        onClick={async () => {
+                          try {
+                            const result = await mcpApi.connect(server.id);
+                            toast.success(
+                              `Connected ${server.displayName} — ${result.toolCount} tools discovered.`
+                            );
+                            await loadMcpServers();
+                          } catch (err) {
+                            toast.error(
+                              err instanceof Error ? err.message : 'MCP connection failed'
+                            );
+                          }
+                        }}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        Connect
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {mcpLoading && (
+              <p className="text-xs text-text-muted dark:text-dark-text-muted">
+                Loading custom connectors…
+              </p>
+            )}
+
+            {showCustomMcp ? (
+              <div className="rounded-xl border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-semibold text-sm text-text-primary dark:text-dark-text-primary">
+                    Add Custom Connector
+                  </h4>
+                  <button
+                    onClick={() => setShowCustomMcp(false)}
+                    className="text-xs text-text-muted dark:text-dark-text-muted"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted">
+                  Name
+                  <input
+                    value={customMcpName}
+                    onChange={(e) => setCustomMcpName(e.target.value)}
+                    placeholder="GitHub"
+                    className="mt-1 w-full rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary px-3 py-3 text-sm text-text-primary dark:text-dark-text-primary"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted">
+                  Server URL
+                  <input
+                    value={customMcpUrl}
+                    onChange={(e) => setCustomMcpUrl(e.target.value)}
+                    placeholder="https://example.com/mcp"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    className="mt-1 w-full rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary px-3 py-3 text-sm text-text-primary dark:text-dark-text-primary"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted">
+                  Bearer token (optional)
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={customMcpToken}
+                    onChange={(e) => setCustomMcpToken(e.target.value)}
+                    placeholder="Access token for authenticated MCP servers"
+                    className="mt-1 w-full rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary px-3 py-3 text-sm text-text-primary dark:text-dark-text-primary"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomMcpName('GitHub');
+                      setCustomMcpUrl('https://api.githubcopilot.com/mcp/');
+                    }}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Use GitHub MCP settings
+                  </button>
+                </div>
+                <button
+                  onClick={handleAddCustomMcp}
+                  disabled={savingMcp || !customMcpName.trim() || !customMcpUrl.trim()}
+                  className="w-full rounded-full bg-primary px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {savingMcp ? 'Connecting…' : 'Add Connector'}
+                </button>
+                <p className="text-xs text-text-muted dark:text-dark-text-muted">
+                  For GitHub, add a token with the repository permissions you want Grok 2.0 to have.
+                  Credentials are sent to the backend and are not displayed in the connector list.
+                </p>
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowCustomMcp(true)}
+                className="w-full flex items-center gap-3 rounded-xl border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary p-4 text-left text-sm font-semibold text-text-primary dark:text-dark-text-primary hover:border-primary/50"
+              >
+                <span className="text-2xl leading-none">+</span>
+                Add your own custom connector
+              </button>
+            )}
+          </section>
         </div>
       )}
     </div>

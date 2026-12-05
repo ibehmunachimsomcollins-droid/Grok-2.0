@@ -166,7 +166,15 @@ uiAuthRoutes.post('/logout', async (c) => {
  */
 uiAuthRoutes.post('/password', async (c) => {
   if (isRenderManagedPassword()) {
-    return apiError(c, { code: ERROR_CODES.ACCESS_DENIED, message: 'Password is managed by the server. Update UI_PASSWORD in Render environment variables.' }, 403);
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.ACCESS_DENIED,
+        message:
+          'Password is managed by the server. Update UI_PASSWORD in Render environment variables.',
+      },
+      403
+    );
   }
 
   const body = ((await parseJsonBody(c)) ?? {}) as {
@@ -327,7 +335,15 @@ uiAuthRoutes.post('/password', async (c) => {
  */
 uiAuthRoutes.delete('/password', async (c) => {
   if (isRenderManagedPassword()) {
-    return apiError(c, { code: ERROR_CODES.ACCESS_DENIED, message: 'Password is managed by the server. Update or remove UI_PASSWORD in Render environment variables.' }, 403);
+    return apiError(
+      c,
+      {
+        code: ERROR_CODES.ACCESS_DENIED,
+        message:
+          'Password is managed by the server. Update or remove UI_PASSWORD in Render environment variables.',
+      },
+      403
+    );
   }
 
   const token = getUiSessionToken(c);

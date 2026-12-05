@@ -740,9 +740,7 @@ export function LayoutConfigProvider({ children }: { children: ReactNode }) {
         sidebar: {
           ...prev.sidebar,
           sections: prev.sidebar.sections.map((s) =>
-            s.id === id
-              ? { ...s, style: s.style === 'accordion' ? 'flat' : 'accordion' }
-              : s
+            s.id === id ? { ...s, style: s.style === 'accordion' ? 'flat' : 'accordion' } : s
           ),
         },
       }));
@@ -809,11 +807,7 @@ export function LayoutConfigProvider({ children }: { children: ReactNode }) {
   );
 
   const updateCustomGroup = useCallback(
-    (
-      id: string,
-      updatesOrLabel: Partial<CustomGroup> | string,
-      items?: string[]
-    ) => {
+    (id: string, updatesOrLabel: Partial<CustomGroup> | string, items?: string[]) => {
       const updates: Partial<CustomGroup> =
         typeof updatesOrLabel === 'string'
           ? { label: updatesOrLabel, ...(items ? { items: [...items] } : {}) }

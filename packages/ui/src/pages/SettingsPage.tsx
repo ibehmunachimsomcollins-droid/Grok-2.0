@@ -30,9 +30,7 @@ export function SettingsPage() {
 
       <div className="mb-5 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
         <h2 className="mb-1 text-sm font-semibold text-zinc-100">Appearance</h2>
-        <p className="mb-4 text-xs text-zinc-400">
-          Choose how Grok 2.0 looks on this device.
-        </p>
+        <p className="mb-4 text-xs text-zinc-400">Choose how Grok 2.0 looks on this device.</p>
         <div className="grid grid-cols-3 gap-2">
           {[
             { id: 'dark', label: 'Dark' },
