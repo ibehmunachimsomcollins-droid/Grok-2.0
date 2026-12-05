@@ -31,7 +31,8 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile --ignore-scripts
+        run: |
+          pnpm install --no-frozen-lockfile --ignore-scripts
           git checkout -- pnpm-lock.yaml
 
       - name: Format repository
