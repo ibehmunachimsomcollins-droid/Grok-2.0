@@ -1218,7 +1218,7 @@ describe('MCP Routes', () => {
         if (p.transport === 'stdio') {
           expect(p.command).toBeTruthy();
         } else {
-          expect(p.url).toMatch(/^https?:\\/\\//);
+          expect(p.url).toMatch(/^https?:\/\//);
         }
       }
     });
