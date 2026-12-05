@@ -303,9 +303,7 @@ class McpClientService implements IMcpClientService {
         // Keep the process-spawning dependency out of the HTTP/SSE code path.
         // Some Node ESM environments cannot load cross-spawn's default export,
         // which would otherwise prevent all MCP transports from initializing.
-        const { StdioClientTransport } = await import(
-          '@modelcontextprotocol/sdk/client/stdio.js'
-        );
+        const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
         return new StdioClientTransport({
           command: server.command,
           args: server.args,
