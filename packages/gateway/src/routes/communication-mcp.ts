@@ -232,7 +232,9 @@ async function handleCommunicationMcpRequest(request: Request): Promise<Response
     onsessioninitialized: (id) => {
       sessions.set(id, { server, transport, lastActivity: Date.now() });
     },
-    onsessionclosed: (id) => sessions.delete(id),
+    onsessionclosed: (id) => {
+      sessions.delete(id);
+    },
   });
   server = createCommunicationServer();
   await server.connect(transport);
