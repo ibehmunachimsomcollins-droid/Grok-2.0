@@ -7,6 +7,7 @@
  */
 
 import type { Hono } from 'hono';
+import { communicationMcpRoutes } from '../communication-mcp.js';
 import {
   channelRoutes,
   channelAuthRoutes,
@@ -45,6 +46,8 @@ export function registerIntegrationRoutes(app: Hono): void {
 
   // MCP (Model Context Protocol — external server connections + tool exposure)
   app.route('/api/v1/mcp', mcpRoutes);
+  // Narrow, token-protected MCP endpoint for ChatGPT ↔ Grok orchestrator communication.
+  app.route('/api/v1/mcp/communication', communicationMcpRoutes);
 
   // Local AI Providers (LM Studio, Ollama, etc.)
   app.route('/api/v1/local-providers', localProvidersRoutes);
