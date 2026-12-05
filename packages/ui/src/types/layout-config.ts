@@ -114,8 +114,6 @@ export const SECTION_DEFAULT_STYLES: Record<string, SidebarSectionStyle> = {
   agents: 'accordion',
   claws: 'accordion',
   tools: 'accordion',
-  tasks: 'accordion',
-  'agentic-executions': 'accordion',
 };
 
 /** Default sidebar sections — nav items + built-in sections */
@@ -145,11 +143,11 @@ export const DEFAULT_SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
   // Live claw list (top 5) right alongside workspaces/workflows so the
   // running runtimes are visible at a glance.
   { id: 'claws', order: 10, style: 'accordion' },
-  // Recent agentic executions / Task Queue — single accordion so it can collapse
+  // Recent agentic executions
   { id: 'agentic-executions', order: 11, style: 'accordion' },
-  { id: 'tasks', order: 12, style: 'accordion' },
-  { id: 'recents', order: 13, style: 'accordion' },
-  { id: 'tools', order: 14, style: 'accordion' },
+  { id: 'recents', order: 12, style: 'accordion' },
+  { id: 'tools', order: 13, style: 'accordion' },
+  { id: '/agentic', order: 14 },
   { id: '/mcp-servers', order: 15 },
   { id: '/connected-apps', order: 16 },
 ];
@@ -167,7 +165,7 @@ export const SIDEBAR_SECTION_LABELS: Record<string, string> = {
   // AI & Automation
   agents: 'Agents',
   claws: 'Claws',
-  'agentic-executions': 'Task Queue',
+  'agentic-executions': 'Agentic Tasks',
   triggers: 'Triggers',
   artifacts: 'Artifacts',
   // Tools & Extensions
