@@ -597,10 +597,10 @@ export function ConnectedAppsPage() {
       <header className="flex items-center justify-between px-6 py-4 border-b border-border dark:border-dark-border">
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-            Connected Apps
+            Connectors
           </h2>
           <p className="text-sm text-text-muted dark:text-dark-text-muted">
-            Manage 500+ app integrations via Composio
+            Connect apps with OAuth or add any remote MCP server
           </p>
         </div>
         <button
@@ -641,7 +641,7 @@ export function ConnectedAppsPage() {
               { icon: Shield, color: 'text-violet-500 bg-violet-500/10' },
             ]}
             title="Connect Your Favorite Apps"
-            subtitle="Integrate third-party services with your AI — Google, GitHub, Slack, and more. OAuth-based secure connections."
+            subtitle="Connect third-party apps with OAuth, or add any remote MCP server to give your AI more tools."
             cta={{
               label: 'View Connected Apps',
               icon: Link,
