@@ -94,6 +94,7 @@ interface ServerFormData {
   env: string;
   url: string;
   headers: string;
+  bearerToken: string;
   enabled: boolean;
   autoConnect: boolean;
 }
@@ -101,12 +102,13 @@ interface ServerFormData {
 const EMPTY_FORM: ServerFormData = {
   name: '',
   displayName: '',
-  transport: 'stdio',
+  transport: 'streamable-http',
   command: '',
   args: '',
   env: '',
   url: '',
   headers: '',
+  bearerToken: '',
   enabled: true,
   autoConnect: true,
 };
@@ -150,9 +152,29 @@ function ServerFormDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
       <div className="bg-bg-primary dark:bg-dark-bg-primary rounded-xl shadow-xl border border-border dark:border-dark-border w-full max-w-lg p-6 space-y-4">
-        <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
-          {title}
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={() =>
+              setForm((prev) => ({
+                ...prev,
+                name: 'github',
+                displayName: 'GitHub',
+                transport: 'streamable-http',
+                url: 'https://api.githubcopilot.com/mcp/',
+                command: '',
+                args: '',
+                env: '',
+              }))
+            }
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            Use GitHub MCP
+          </button>
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -246,15 +268,32 @@ function ServerFormDialog({
             </div>
             <div>
               <label className="block text-xs font-medium text-text-muted dark:text-dark-text-muted mb-1">
-                Headers (JSON, optional)
+                Bearer token (optional)
               </label>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={form.bearerToken}
+                onChange={(e) => set('bearerToken', e.target.value)}
+                placeholder="Paste an access token if this server requires one"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-text-primary dark:text-dark-text-primary"
+              />
+              <p className="mt-1 text-xs text-text-muted dark:text-dark-text-muted">
+                For GitHub, use a fine-grained or classic personal access token. Leave blank for
+                servers that use public access.
+              </p>
+            </div>
+            <details>
+              <summary className="text-xs font-medium text-text-muted dark:text-dark-text-muted cursor-pointer">
+                Advanced: custom request headers
+              </summary>
               <input
                 value={form.headers}
                 onChange={(e) => set('headers', e.target.value)}
-                placeholder='{"Authorization": "Bearer ..."}'
-                className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-text-primary dark:text-dark-text-primary font-mono"
+                placeholder='{"X-Custom-Header": "value"}'
+                className="mt-2 w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-text-primary dark:text-dark-text-primary font-mono"
               />
-            </div>
+            </details>
           </>
         )}
 
@@ -820,47 +859,102 @@ export function McpServersPage() {
   };
 
   const handleSubmit = async (form: ServerFormData) => {
+    let extraHeaders: Record<string, string> = {};
+    if (form.headers.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(form.headers);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Headers must be a JSON object');
+        }
+        extraHeaders = Object.fromEntries(
+          Object.entries(parsed as Record<string, unknown>).map(([key, value]) => {
+            if (typeof value !== 'string') {
+              throw new Error(`Header "${key}" must have a string value`);
+            }
+            return [key, value];
+          })
+        );
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Invalid headers JSON');
+        return;
+      }
+    }
+
+    const bearerToken = form.bearerToken.trim();
+    if (bearerToken) extraHeaders.Authorization = `Bearer ${bearerToken}`;
+
+    if (form.transport !== 'stdio') {
+      try {
+        const parsedUrl = new URL(form.url);
+        if (
+          parsedUrl.protocol !== 'https:' &&
+          !(parsedUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsedUrl.hostname))
+        ) {
+          throw new Error('Remote MCP servers must use HTTPS (HTTP is allowed only for localhost).');
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Enter a valid MCP server URL');
+        return;
+      }
+    }
+
     const data: CreateMcpServerInput = {
-      name: form.name,
-      displayName: form.displayName,
+      name: form.name.trim(),
+      displayName: form.displayName.trim() || form.name.trim(),
       transport: form.transport,
-      command: form.transport === 'stdio' ? form.command : undefined,
-      args: form.transport === 'stdio' ? form.args.split('\n').filter(Boolean) : undefined,
+      command: form.transport === 'stdio' ? form.command.trim() : undefined,
+      args: form.transport === 'stdio' ? form.args.split('\n').map((arg) => arg.trim()).filter(Boolean) : undefined,
       env: form.env
         ? (() => {
             try {
-              return JSON.parse(form.env);
-            } catch {
-              return undefined;
+              const parsed: unknown = JSON.parse(form.env);
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                throw new Error('Environment variables must be a JSON object');
+              }
+              return Object.fromEntries(
+                Object.entries(parsed as Record<string, unknown>).filter(
+                  (entry): entry is [string, string] => typeof entry[1] === 'string'
+                )
+              );
+            } catch (err) {
+              throw err instanceof Error ? err : new Error('Invalid environment JSON');
             }
           })()
         : undefined,
-      url: form.transport !== 'stdio' ? form.url : undefined,
-      headers: form.headers
-        ? (() => {
-            try {
-              return JSON.parse(form.headers);
-            } catch {
-              return undefined;
-            }
-          })()
-        : undefined,
+      url: form.transport !== 'stdio' ? form.url.trim() : undefined,
+      headers: Object.keys(extraHeaders).length > 0 ? extraHeaders : undefined,
       enabled: form.enabled,
       autoConnect: form.autoConnect,
     };
 
+    let savedServerId: string | undefined;
     try {
       if (showForm?.mode === 'edit' && showForm.server) {
         await mcpApi.update(showForm.server.id, data);
-        toast.success('Server updated');
+        savedServerId = showForm.server.id;
       } else {
-        await mcpApi.create(data);
-        toast.success('Server added');
+        const created = await mcpApi.create(data);
+        savedServerId = created.id;
       }
+
       setShowForm(null);
+      if (form.enabled && savedServerId) {
+        try {
+          const connected = await mcpApi.connect(savedServerId);
+          toast.success(
+            `Connected ${form.displayName || form.name} — ${connected.toolCount} tools discovered`
+          );
+        } catch (err) {
+          toast.error(
+            `Connector saved, but connection failed: ${err instanceof Error ? err.message : 'Unknown error'}`
+          );
+        }
+      } else {
+        toast.success('Connector saved');
+      }
       fetchServers();
     } catch (err) {
-      toast.error(`Failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      toast.error(`Failed to save connector: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
 
@@ -873,6 +967,7 @@ export function McpServersPage() {
     env: Object.keys(s.env ?? {}).length > 0 ? JSON.stringify(s.env) : '',
     url: s.url ?? '',
     headers: Object.keys(s.headers ?? {}).length > 0 ? JSON.stringify(s.headers) : '',
+    bearerToken: '',
     enabled: s.enabled,
     autoConnect: s.autoConnect,
   });
