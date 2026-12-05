@@ -435,7 +435,17 @@ function migrateConfig(raw: unknown): LayoutConfig {
   // bumped the version before all promoted sidebar sections were persisted.
   if (obj.version === LAYOUT_CONFIG_VERSION && isValidConfig(obj)) {
     const config = asLayoutConfigDraft(obj);
-    const sections = [...(config.sidebar?.sections ?? [])];
+    let sections = [...(config.sidebar?.sections ?? [])];
+    const hasPinned = sections.some((section) => section.id === 'pinned');
+    // Remove legacy structural sections before repairing the current config.
+    sections = sections.filter((section) => section.id !== 'pinned' && section.id !== 'footer');
+    if (hasPinned) {
+      const existingIds = new Set(sections.map((section) => section.id));
+      const defaultNavItems = ['/', '/dashboard']
+        .filter((id) => !existingIds.has(id))
+        .map((id, order) => ({ id, order }));
+      sections = [...defaultNavItems, ...sections];
+    }
     const ids = new Set(sections.map((section) => section.id));
     const additions: SidebarSectionConfig[] = [];
     if (!ids.has('/agentic')) additions.push({ id: '/agentic', order: 0 });
