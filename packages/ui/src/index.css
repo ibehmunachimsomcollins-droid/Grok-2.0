@@ -4,36 +4,42 @@
 /* Both .dark and .claude are dark themes — claude overrides the color palette */
 @variant dark (&:where(.dark, .dark *, .claude, .claude *));
 
-/* Custom CSS variables for theming */
+/* Custom CSS variables for theming
+ * Expensive palette rule: two colors that get along + one that pops
+ * Dark: Charcoal + Soft Sand + Electric Blue
+ * Light: Warm Off-White + Deep Charcoal + Electric Blue
+ */
 @theme {
-  --color-primary: #a1a1aa;
-  --color-primary-dark: #71717a;
+  /* Accent that pops */
+  --color-primary: #2F6BFF;
+  --color-primary-dark: #1E54E0;
   --color-secondary: #64748b;
-  --color-success: #22c55e;
-  --color-warning: #f59e0b;
-  --color-error: #ef4444;
+  --color-success: #3DDC97;
+  --color-warning: #FFB020;
+  --color-error: #FF5C5C;
 
-  --color-bg-primary: #fafafa;
-  --color-bg-secondary: #f4f4f5;
-  --color-bg-tertiary: #f1f5f9;
+  /* Light mode – Warm Off-White + Deep Charcoal */
+  --color-bg-primary: #F7F4EF;
+  --color-bg-secondary: #FFFFFF;
+  --color-bg-tertiary: #EFEBE4;
 
-  --color-text-primary: #18181b;
-  --color-text-secondary: #52525b;
-  --color-text-muted: #94a3b8;
+  --color-text-primary: #1A1A1A;
+  --color-text-secondary: #5C564F;
+  --color-text-muted: #9C958C;
 
-  --color-border: #e2e8f0;
-  --color-border-focus: #3b82f6;
+  --color-border: #E5DFD6;
+  --color-border-focus: #2F6BFF;
 
-  /* Dark mode colors */
-  --color-dark-bg-primary: #111113;
-  --color-dark-bg-secondary: #19191d;
-  --color-dark-bg-tertiary: #27272a;
+  /* Dark mode – Charcoal + Soft Sand */
+  --color-dark-bg-primary: #141414;
+  --color-dark-bg-secondary: #1C1C1C;
+  --color-dark-bg-tertiary: #2A2A2A;
 
-  --color-dark-text-primary: #f4f4f5;
-  --color-dark-text-secondary: #d4d4d8;
-  --color-dark-text-muted: #a1a1aa;
+  --color-dark-text-primary: #E8E0D5;
+  --color-dark-text-secondary: #C4B8A8;
+  --color-dark-text-muted: #8A8073;
 
-  --color-dark-border: #303036;
+  --color-dark-border: #2A2A2A;
 
   /* Shadows */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.06);
@@ -77,43 +83,23 @@ html.dark body {
 }
 
 /*
- * Claude Desktop Theme — extracted from Claude Desktop app CSS
- *
- * Updated 2026-04: colors extracted directly from Claude Desktop app bundle
- * (/Applications/Claude.app/Contents/Resources/ion-dist/assets/v1/*.css)
- * using [data-theme=claude][data-mode=dark] + [data-color-version=v2] tokens.
- *
- * Palette primitives: _gray-750..900, _brand-clay (HSL values from app CSS)
- * Converted to hex for CSS variable compatibility.
- *
- * bg-000 = _gray-750 (17% lightness) — lightest dark bg (sidebar/cards)
- * bg-100 = _gray-800 (12% lightness) — main content bg
- * bg-200 = _gray-840 (9% lightness)  — elevated surfaces
- * bg-300 = _gray-860 (7% lightness)  — deep backgrounds
- * text-000 = _gray-20 (97% lightness) — primary text
- * text-200 = _gray-200 (74% lightness) — secondary text
- * text-400 = _gray-350 (57% lightness) — muted text
- * brand-clay = hsl(14.8 63.1% 59.6%) — terracotta accent
+ * Claude Desktop Theme — updated to match the expensive palette
  */
 .claude {
-  /* Grok 2.0 monochrome graphite palette */
-  --color-dark-bg-primary: #111113;
-  --color-dark-bg-secondary: #19191d;
-  --color-dark-bg-tertiary: #27272a;
+  --color-dark-bg-primary: #141414;
+  --color-dark-bg-secondary: #1C1C1C;
+  --color-dark-bg-tertiary: #2A2A2A;
 
-  /* Text — gray-20/200/350 (warm neutral grays) */
-  --color-dark-text-primary: #f4f4f5;
-  --color-dark-text-secondary: #d4d4d8;
-  --color-dark-text-muted: #a1a1aa; /* WCAG AA 4.5:1 on #2c2c2a — was #96948b (4.2:1) */
+  --color-dark-text-primary: #E8E0D5;
+  --color-dark-text-secondary: #C4B8A8;
+  --color-dark-text-muted: #8A8073;
 
-  /* Border — gray-600 at ~20% opacity approximated as solid */
-  --color-dark-border: #303036;
+  --color-dark-border: #2A2A2A;
 
-  /* Terracotta accent — _brand-clay from Claude Desktop */
-  --color-primary: #a1a1aa;
-  --color-primary-dark: #71717a;
+  /* Electric Blue as the single pop accent */
+  --color-primary: #2F6BFF;
+  --color-primary-dark: #1E54E0;
 
-  /* Shadows */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
 }
@@ -290,13 +276,13 @@ html.claude body {
 /* Slot activation flash — runs once when a slot becomes active */
 @keyframes slotActiveFlash {
   0% {
-    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+    box-shadow: 0 0 0 0 rgba(47, 107, 255, 0.6);
   }
   50% {
-    box-shadow: 0 0 12px 4px rgba(34, 197, 94, 0.3);
+    box-shadow: 0 0 12px 4px rgba(47, 107, 255, 0.3);
   }
   100% {
-    box-shadow: 0 0 8px 0 rgba(34, 197, 94, 0.15);
+    box-shadow: 0 0 8px 0 rgba(47, 107, 255, 0.15);
   }
 }
 
