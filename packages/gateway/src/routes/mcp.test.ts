@@ -1214,8 +1214,12 @@ describe('MCP Routes', () => {
       expect(ids).toContain('filesystem');
       expect(ids).toContain('fetch');
       for (const p of json.data.presets) {
-        expect(p.transport).toBe('stdio');
-        expect(p.command).toBeTruthy();
+        expect(['stdio', 'sse', 'streamable-http']).toContain(p.transport);
+        if (p.transport === 'stdio') {
+          expect(p.command).toBeTruthy();
+        } else {
+          expect(p.url).toMatch(/^https?:\\/\\//);
+        }
       }
     });
   });
