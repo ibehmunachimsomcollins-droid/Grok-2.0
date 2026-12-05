@@ -609,8 +609,20 @@ describe('McpClientService', () => {
 
   describe('autoConnect()', () => {
     it('connects all enabled servers', async () => {
-      const server1 = makeServer({ id: 's1', name: 'alpha' });
-      const server2 = makeServer({ id: 's2', name: 'beta' });
+      const server1 = makeServer({
+        id: 's1',
+        name: 'alpha',
+        transport: 'streamable-http',
+        command: undefined,
+        url: 'https://alpha.example/mcp',
+      });
+      const server2 = makeServer({
+        id: 's2',
+        name: 'beta',
+        transport: 'streamable-http',
+        command: undefined,
+        url: 'https://beta.example/mcp',
+      });
       mockRepo.getEnabled.mockResolvedValue([server1, server2]);
       mockClient.listTools.mockResolvedValue({ tools: [] });
 
