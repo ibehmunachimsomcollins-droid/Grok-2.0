@@ -15,6 +15,13 @@ const mockTransport = {
   close: vi.fn(),
 };
 
+const mockStdioClientTransport = vi.fn(function () {
+  return mockTransport;
+});
+const mockStreamableHttpTransport = vi.fn(function () {
+  return mockTransport;
+});
+
 const mockRepo = {
   updateStatus: vi.fn(),
   getByName: vi.fn(),
@@ -33,9 +40,7 @@ vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
 }));
 
 vi.mock('@modelcontextprotocol/sdk/client/stdio.js', () => ({
-  StdioClientTransport: vi.fn(function () {
-    return mockTransport;
-  }),
+  StdioClientTransport: mockStdioClientTransport,
 }));
 
 vi.mock('@modelcontextprotocol/sdk/client/sse.js', () => ({
@@ -45,9 +50,7 @@ vi.mock('@modelcontextprotocol/sdk/client/sse.js', () => ({
 }));
 
 vi.mock('@modelcontextprotocol/sdk/client/streamableHttp.js', () => ({
-  StreamableHTTPClientTransport: vi.fn(function () {
-    return mockTransport;
-  }),
+  StreamableHTTPClientTransport: mockStreamableHttpTransport,
 }));
 
 vi.mock('../../db/repositories/mcp-servers.js', () => ({
@@ -147,6 +150,19 @@ describe('McpClientService', () => {
       expect(result).toHaveLength(2);
       expect(result[0]!.name).toBe('read_file');
       expect(result[1]!.name).toBe('write_file');
+    });
+
+    it('uses Streamable HTTP without constructing a stdio transport', async () => {
+      const server = makeServer({
+        transport: 'streamable-http',
+        command: undefined,
+        url: 'https://example.com/mcp',
+      });
+
+      await mcpClientService.connect(server);
+
+      expect(mockStreamableHttpTransport).toHaveBeenCalledTimes(1);
+      expect(mockStdioClientTransport).not.toHaveBeenCalled();
     });
 
     it('returns empty array when server has no tools', async () => {
@@ -593,8 +609,20 @@ describe('McpClientService', () => {
 
   describe('autoConnect()', () => {
     it('connects all enabled servers', async () => {
-      const server1 = makeServer({ id: 's1', name: 'alpha' });
-      const server2 = makeServer({ id: 's2', name: 'beta' });
+      const server1 = makeServer({
+        id: 's1',
+        name: 'alpha',
+        transport: 'streamable-http',
+        command: undefined,
+        url: 'https://alpha.example/mcp',
+      });
+      const server2 = makeServer({
+        id: 's2',
+        name: 'beta',
+        transport: 'streamable-http',
+        command: undefined,
+        url: 'https://beta.example/mcp',
+      });
       mockRepo.getEnabled.mockResolvedValue([server1, server2]);
       mockClient.listTools.mockResolvedValue({ tools: [] });
 
