@@ -431,6 +431,40 @@ function migrateConfig(raw: unknown): LayoutConfig {
     });
   }
 
+  // Current-version configs can still be incomplete when a previous migration
+  // bumped the version before all promoted sidebar sections were persisted.
+  if (obj.version === LAYOUT_CONFIG_VERSION && isValidConfig(obj)) {
+    const config = asLayoutConfigDraft(obj);
+    const sections = [...(config.sidebar?.sections ?? [])];
+    const ids = new Set(sections.map((section) => section.id));
+    const additions: SidebarSectionConfig[] = [];
+    if (!ids.has('/agentic')) additions.push({ id: '/agentic', order: 0 });
+    if (!ids.has('agentic-executions')) {
+      additions.push({ id: 'agentic-executions', order: 0, style: 'accordion' });
+    }
+    if (additions.length > 0) {
+      const next = [...sections];
+      const anchor = next.findIndex(
+        (section) => section.id === '/mission-control' || section.id === '/dashboard'
+      );
+      const navLink = additions.find((section) => section.id === '/agentic');
+      const executions = additions.find((section) => section.id === 'agentic-executions');
+      if (navLink) {
+        if (anchor >= 0) next.splice(anchor + 1, 0, navLink);
+        else next.unshift(navLink);
+      }
+      if (executions) next.push(executions);
+      return completeLayoutConfig({
+        ...config,
+        sidebar: {
+          ...config.sidebar,
+          width: config.sidebar?.width ?? 'default',
+          sections: next.map((section, order) => ({ ...section, order })),
+        },
+      });
+    }
+  }
+
   if (isValidConfig(obj)) {
     // Strip leftover 'footer' and 'pinned' sections from old configs
     const config: LayoutConfig = { ...obj, version: LAYOUT_CONFIG_VERSION };
@@ -464,16 +498,11 @@ function readConfig(): LayoutConfig {
     const raw = localStorage.getItem(STORAGE_KEYS.LAYOUT_CONFIG);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (isValidConfig(parsed) && parsed.version === LAYOUT_CONFIG_VERSION) {
-        // Strip leftover 'footer'/'pinned' from old configs that were already at V7
-        const hasPinned = parsed.sidebar?.sections?.some((s: any) => s.id === 'pinned');
-        const hasFooter = parsed.sidebar?.sections?.some((s: any) => s.id === 'footer');
-        if (hasPinned || hasFooter) {
-          return migrateConfig(parsed);
-        }
-        return parsed;
-      }
-      return migrateConfig(parsed);
+      const config = migrateConfig(parsed);
+      // Persist migrations and repairs immediately so a reload cannot leave an
+      // older version number or incomplete promoted sections in storage.
+      localStorage.setItem(STORAGE_KEYS.LAYOUT_CONFIG, JSON.stringify(config));
+      return config;
     }
   } catch {
     /* ignore */
