@@ -27,6 +27,30 @@ import { MCP_SERVER_PRESETS, getMcpPreset, resolvePresetInstall } from '../mcp/p
 
 const log = getLog('McpRoutes');
 
+// Never expose credentials stored in MCP request headers to the browser.
+// Secret headers are retained server-side and merged back on partial updates.
+function redactMcpServer<T extends { headers: Record<string, string> }>(server: T): T {
+  const headers = Object.fromEntries(
+    Object.entries(server.headers ?? {}).filter(
+      ([key]) => !/(authorization|token|secret|api[-_]?key)/i.test(key)
+    )
+  );
+  return { ...server, headers };
+}
+
+function preserveSecretMcpHeaders(
+  existing: Record<string, string>,
+  incoming: Record<string, string> | undefined
+): Record<string, string> {
+  const merged = { ...(incoming ?? {}) };
+  for (const [key, value] of Object.entries(existing ?? {})) {
+    if (/(authorization|token|secret|api[-_]?key)/i.test(key) && !(key in merged)) {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 export const mcpRoutes = new Hono();
 
 // =============================================================================
@@ -306,6 +330,8 @@ mcpRoutes.post('/presets/:id/install', async (c) => {
       command: resolved.command,
       args: resolved.args,
       env: resolved.env,
+      url: resolved.url,
+      headers: resolved.headers,
       enabled: resolved.enabled,
       autoConnect: resolved.autoConnect,
       userId,
@@ -314,7 +340,7 @@ mcpRoutes.post('/presets/:id/install', async (c) => {
     wsGateway.broadcast('data:changed', { entity: 'mcp_server', action: 'created', id: server.id });
     return apiResponse(
       c,
-      { server, preset: { id: preset.id, displayName: preset.displayName } },
+      { server: redactMcpServer(server), preset: { id: preset.id, displayName: preset.displayName } },
       201
     );
   } catch (err) {
@@ -335,7 +361,7 @@ mcpRoutes.get('/', async (c) => {
     // Enrich with live connection status
     const mcpService = getMcpClientService();
     const enriched = servers.map((s) => ({
-      ...s,
+      ...redactMcpServer(s),
       connected: mcpService.isConnected(s.name),
     }));
 
@@ -403,7 +429,7 @@ mcpRoutes.post('/', async (c) => {
     });
 
     wsGateway.broadcast('data:changed', { entity: 'mcp_server', action: 'created', id: server.id });
-    return apiResponse(c, server, 201);
+    return apiResponse(c, redactMcpServer(server), 201);
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('Validation failed:'))
       return apiError(c, { code: ERROR_CODES.VALIDATION_ERROR, message: err.message }, 400);
@@ -427,7 +453,7 @@ mcpRoutes.get('/:id', async (c) => {
     }
 
     return apiResponse(c, {
-      ...server,
+      ...redactMcpServer(server),
       connected: getMcpClientService().isConnected(server.name),
     });
   } catch (err) {
@@ -469,13 +495,17 @@ mcpRoutes.put('/:id', async (c) => {
       args: body.args,
       env: body.env,
       url: body.url?.trim(),
-      headers: body.headers,
+      headers: preserveSecretMcpHeaders(existing.headers, body.headers),
       enabled: body.enabled,
       autoConnect: body.autoConnect,
     });
 
+    if (!updated) {
+      return apiError(c, { code: ERROR_CODES.NOT_FOUND, message: 'MCP server not found' }, 404);
+    }
+
     wsGateway.broadcast('data:changed', { entity: 'mcp_server', action: 'updated', id });
-    return apiResponse(c, updated);
+    return apiResponse(c, redactMcpServer(updated));
   } catch (err) {
     log.error('Failed to update MCP server:', err);
     // R3: surface validation errors as 400 instead of generic 500.

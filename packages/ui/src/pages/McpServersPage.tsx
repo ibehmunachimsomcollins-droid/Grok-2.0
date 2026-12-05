@@ -361,7 +361,10 @@ function PresetCard({
   onAdd: () => void;
 }) {
   const Icon = presetIcon(preset);
-  const commandLine = `${preset.command} ${preset.args.join(' ')}`;
+  const commandLine =
+    preset.transport === 'stdio'
+      ? `${preset.command ?? ''} ${(preset.args ?? []).join(' ')}`.trim()
+      : preset.url ?? preset.transport;
   return (
     <button
       onClick={onAdd}
@@ -516,21 +519,28 @@ function PresetInstallDialog({
           </div>
         )}
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-text-primary dark:text-dark-text-primary">
-            Extra args (one per line, appended to baseline)
-          </label>
-          <textarea
-            value={extraArgs}
-            onChange={(e) => setExtraArgs(e.target.value)}
-            className="w-full px-3 py-2 text-xs rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary font-mono"
-            placeholder="/Users/me/projects"
-            rows={3}
-          />
-          <p className="text-[11px] text-text-muted dark:text-dark-text-muted font-mono">
-            base: {preset.command} {preset.args.join(' ')}
+        {preset.transport === 'stdio' && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-text-primary dark:text-dark-text-primary">
+              Extra args (one per line, appended to baseline)
+            </label>
+            <textarea
+              value={extraArgs}
+              onChange={(e) => setExtraArgs(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-border dark:border-dark-border bg-bg-primary dark:bg-dark-bg-primary text-text-primary dark:text-dark-text-primary font-mono"
+              placeholder="/Users/me/projects"
+              rows={3}
+            />
+            <p className="text-[11px] text-text-muted dark:text-dark-text-muted font-mono">
+              base: {preset.command} {(preset.args ?? []).join(' ')}
+            </p>
+          </div>
+        )}
+        {preset.transport !== 'stdio' && preset.url && (
+          <p className="text-xs text-text-muted dark:text-dark-text-muted font-mono break-all">
+            MCP endpoint: {preset.url}
           </p>
-        </div>
+        )}
 
         <label className="flex items-center gap-2 text-xs text-text-primary dark:text-dark-text-primary">
           <input
@@ -754,8 +764,13 @@ export function McpServersPage() {
     setInstalling(true);
     try {
       const result = await mcpApi.installPreset(preset.id, input);
-      toast.success(`Installed ${result.preset.displayName}`);
       setPresetInstall(null);
+      // Presets are installed enabled; connect immediately so their tools become
+      // available to the agent without requiring a second manual action.
+      const connection = await mcpApi.connect(result.server.id);
+      toast.success(
+        `Connected ${result.preset.displayName} — ${connection.toolCount} tools available`
+      );
       fetchServers();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to install preset';
