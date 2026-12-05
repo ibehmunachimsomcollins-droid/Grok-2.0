@@ -898,29 +898,37 @@ export function McpServersPage() {
       }
     }
 
+    let envVars: Record<string, string> | undefined;
+    if (form.env.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(form.env);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Environment variables must be a JSON object');
+        }
+        const entries = Object.entries(parsed as Record<string, unknown>);
+        if (entries.some(([, value]) => typeof value !== 'string')) {
+          throw new Error('Environment variable values must all be strings');
+        }
+        envVars = Object.fromEntries(entries) as Record<string, string>;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Invalid environment JSON');
+        return;
+      }
+    }
+
     const data: CreateMcpServerInput = {
       name: form.name.trim(),
       displayName: form.displayName.trim() || form.name.trim(),
       transport: form.transport,
       command: form.transport === 'stdio' ? form.command.trim() : undefined,
-      args: form.transport === 'stdio' ? form.args.split('\n').map((arg) => arg.trim()).filter(Boolean) : undefined,
-      env: form.env
-        ? (() => {
-            try {
-              const parsed: unknown = JSON.parse(form.env);
-              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                throw new Error('Environment variables must be a JSON object');
-              }
-              return Object.fromEntries(
-                Object.entries(parsed as Record<string, unknown>).filter(
-                  (entry): entry is [string, string] => typeof entry[1] === 'string'
-                )
-              );
-            } catch (err) {
-              throw err instanceof Error ? err : new Error('Invalid environment JSON');
-            }
-          })()
-        : undefined,
+      args:
+        form.transport === 'stdio'
+          ? form.args
+              .split('\n')
+              .map((arg) => arg.trim())
+              .filter(Boolean)
+          : undefined,
+      env: envVars,
       url: form.transport !== 'stdio' ? form.url.trim() : undefined,
       headers: Object.keys(extraHeaders).length > 0 ? extraHeaders : undefined,
       enabled: form.enabled,
