@@ -146,6 +146,11 @@ function createOrchestrator(): AgenticOrchestrator {
   return _sharedOrchestrator;
 }
 
+/** Shared gateway orchestrator for narrowly-scoped integrations such as the communication MCP. */
+export function getAgenticOrchestrator(): AgenticOrchestrator {
+  return createOrchestrator();
+}
+
 // ============================================================================
 // Helpers
 // ============================================================================
