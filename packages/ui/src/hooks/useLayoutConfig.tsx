@@ -494,15 +494,24 @@ interface LayoutConfigContextValue {
   removeZoneEntry: (zoneId: HeaderZoneId, index: number) => void;
   getSidebarSections: () => SidebarSectionConfig[];
   setSidebarSections: (sections: SidebarSectionConfig[]) => void;
-  addSidebarSection: (section: SidebarSectionConfig) => void;
+  addSidebarSection: (section: SidebarSectionConfig | string) => void;
   removeSidebarSection: (id: string) => void;
-  reorderSidebarSections: (fromIndex: number, toIndex: number) => void;
+  reorderSidebarSections: {
+    (sections: SidebarSectionConfig[]): void;
+    (fromIndex: number, toIndex: number): void;
+  };
   toggleSidebarSectionStyle: (id: string) => void;
   setSidebarWidth: (width: SidebarWidth) => void;
   setHeaderDisplayMode: (mode: HeaderItemDisplayMode) => void;
-  addCustomGroup: (group: CustomGroup) => void;
+  addCustomGroup: {
+    (group: CustomGroup): CustomGroup;
+    (label: string, items: string[]): CustomGroup;
+  };
   removeCustomGroup: (id: string) => void;
-  updateCustomGroup: (id: string, updates: Partial<CustomGroup>) => void;
+  updateCustomGroup: {
+    (id: string, updates: Partial<CustomGroup>): void;
+    (id: string, label: string, items: string[]): void;
+  };
 }
 
 const LayoutConfigContext = createContext<LayoutConfigContextValue | null>(null);
@@ -618,25 +627,42 @@ export function LayoutConfigProvider({ children }: { children: ReactNode }) {
   );
 
   const addSidebarSection = useCallback(
-    (section: SidebarSectionConfig) => {
-      setConfig((prev) => ({
-        ...prev,
-        sidebar: {
-          ...prev.sidebar,
-          sections: [...prev.sidebar.sections, section],
-        },
-      }));
+    (sectionOrId: SidebarSectionConfig | string) => {
+      setConfig((prev) => {
+        const id = typeof sectionOrId === 'string' ? sectionOrId : sectionOrId.id;
+        if (prev.sidebar.sections.some((section) => section.id === id)) return prev;
+
+        const section: SidebarSectionConfig =
+          typeof sectionOrId === 'string'
+            ? {
+                id: sectionOrId,
+                order: prev.sidebar.sections.length,
+                style: SECTION_DEFAULT_STYLES[sectionOrId] ?? 'accordion',
+              }
+            : { ...sectionOrId, order: prev.sidebar.sections.length };
+
+        return {
+          ...prev,
+          sidebar: {
+            ...prev.sidebar,
+            sections: [...prev.sidebar.sections, section],
+          },
+        };
+      });
     },
     [setConfig]
   );
 
   const removeSidebarSection = useCallback(
     (id: string) => {
+      if (CORE_SECTION_IDS.has(id)) return;
       setConfig((prev) => ({
         ...prev,
         sidebar: {
           ...prev.sidebar,
-          sections: prev.sidebar.sections.filter((s) => s.id !== id),
+          sections: prev.sidebar.sections
+            .filter((section) => section.id !== id)
+            .map((section, order) => ({ ...section, order })),
         },
       }));
     },
@@ -644,16 +670,23 @@ export function LayoutConfigProvider({ children }: { children: ReactNode }) {
   );
 
   const reorderSidebarSections = useCallback(
-    (fromIndex: number, toIndex: number) => {
+    (sectionsOrFromIndex: SidebarSectionConfig[] | number, toIndex?: number) => {
       setConfig((prev) => {
-        const sections = [...prev.sidebar.sections];
-        const [moved] = sections.splice(fromIndex, 1);
-        sections.splice(toIndex, 0, moved);
+        let sections: SidebarSectionConfig[];
+        if (Array.isArray(sectionsOrFromIndex)) {
+          sections = sectionsOrFromIndex;
+        } else {
+          sections = [...prev.sidebar.sections];
+          const [moved] = sections.splice(sectionsOrFromIndex, 1);
+          if (moved && toIndex !== undefined) {
+            sections.splice(Math.max(0, Math.min(toIndex, sections.length)), 0, moved);
+          }
+        }
         return {
           ...prev,
           sidebar: {
             ...prev.sidebar,
-            sections: sections.map((s, i) => ({ ...s, order: i })),
+            sections: sections.map((section, order) => ({ ...section, order })),
           },
         };
       });
@@ -692,18 +725,36 @@ export function LayoutConfigProvider({ children }: { children: ReactNode }) {
     (mode: HeaderItemDisplayMode) => {
       setConfig((prev) => ({
         ...prev,
-        header: { ...prev.header, itemDisplayMode: mode },
+        header: {
+          ...prev.header,
+          itemDisplayMode: mode,
+          zones: {
+            left: { ...prev.header.zones.left, displayMode: mode },
+            center: { ...prev.header.zones.center, displayMode: mode },
+            right: { ...prev.header.zones.right, displayMode: mode },
+          },
+        },
       }));
     },
     [setConfig]
   );
 
   const addCustomGroup = useCallback(
-    (group: CustomGroup) => {
+    (groupOrLabel: CustomGroup | string, items: string[] = []) => {
+      const group: CustomGroup =
+        typeof groupOrLabel === 'string'
+          ? {
+              id: `custom-${Date.now()}`,
+              label: groupOrLabel,
+              items: [...items],
+            }
+          : groupOrLabel;
+
       setConfig((prev) => ({
         ...prev,
         customGroups: [...prev.customGroups, group],
       }));
+      return group;
     },
     [setConfig]
   );
@@ -719,11 +770,20 @@ export function LayoutConfigProvider({ children }: { children: ReactNode }) {
   );
 
   const updateCustomGroup = useCallback(
-    (id: string, updates: Partial<CustomGroup>) => {
+    (
+      id: string,
+      updatesOrLabel: Partial<CustomGroup> | string,
+      items?: string[]
+    ) => {
+      const updates: Partial<CustomGroup> =
+        typeof updatesOrLabel === 'string'
+          ? { label: updatesOrLabel, ...(items ? { items: [...items] } : {}) }
+          : updatesOrLabel;
+
       setConfig((prev) => ({
         ...prev,
-        customGroups: prev.customGroups.map((g) =>
-          g.id === id ? { ...g, ...updates } : g
+        customGroups: prev.customGroups.map((group) =>
+          group.id === id ? { ...group, ...updates } : group
         ),
       }));
     },
