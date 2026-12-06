@@ -50,7 +50,7 @@ const TOOLS = [
   {
     name: 'send_message_to_grok',
     description:
-      'Send a natural-language instruction or question to Grok 2.0\'s agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.',
+      "Send a natural-language instruction or question to Grok 2.0's agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.",
     inputSchema: {
       type: 'object',
       properties: {
