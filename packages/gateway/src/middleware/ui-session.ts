@@ -98,6 +98,21 @@ export function createUiSessionMiddleware(options: UiSessionMiddlewareOptions = 
       return next();
     }
 
+    // Communication MCP handles its own auth (OAuth 2.1 + optional static Bearer).
+    // Must not be blocked by the UI-password gate or ChatGPT discovery/authorize fails.
+    if (relativePath === '/mcp/communication' || relativePath.startsWith('/mcp/communication/')) {
+      return next();
+    }
+
+    // OAuth discovery metadata is public by design and must be reachable before authorization.
+    if (
+      relativePath === '/.well-known/oauth-authorization-server' ||
+      relativePath === '/.well-known/oauth-protected-resource' ||
+      relativePath === '/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve'
+    ) {
+      return next();
+    }
+
     const token = sessionAuth.token;
     if (token && (await validateSession(token))) {
       if (shouldEnforceCsrf(c.req.method, sessionAuth.source) && !isTrustedBrowserOrigin(c)) {

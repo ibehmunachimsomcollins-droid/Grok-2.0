@@ -7,7 +7,7 @@
  */
 
 import type { Hono } from 'hono';
-import { communicationMcpRoutes } from '../communication-mcp.js';
+import { communicationMcpRoutes, communicationMcpDiscoveryRoutes } from '../communication-mcp.js';
 import {
   channelRoutes,
   channelAuthRoutes,
@@ -30,6 +30,8 @@ import {
 } from '../index.js';
 
 export function registerIntegrationRoutes(app: Hono): void {
+  // RFC 8414 / RFC 9728 discovery endpoints must be reachable at the origin root.
+  app.route('/', communicationMcpDiscoveryRoutes);
   // Webhooks - mounted outside /api/v1 since external services cannot send API keys.
   // Secret path segment provides authentication.
   app.route('/webhooks', webhookRoutes);
