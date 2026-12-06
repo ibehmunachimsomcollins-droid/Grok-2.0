@@ -268,12 +268,12 @@ function hasValidStaticToken(request: Request): boolean {
   );
 }
 
-function hasValidOAuthToken(request: Request, origin: string): boolean {
+async function hasValidOAuthToken(request: Request, origin: string): Promise<boolean> {
   const authorization = request.headers.get('authorization') ?? '';
   const supplied = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
   if (!supplied) return false;
   const resource = communicationResourceUrl(origin);
-  return validateCommunicationAccessToken(supplied, resource);
+  return await validateCommunicationAccessToken(supplied, resource);
 }
 
 function isConfigured(): boolean {
@@ -290,7 +290,7 @@ async function handleCommunicationMcpRequest(request: Request): Promise<Response
     );
   }
 
-  const authorized = hasValidStaticToken(request) || hasValidOAuthToken(request, origin);
+  const authorized = hasValidStaticToken(request) || (await hasValidOAuthToken(request, origin));
   if (!authorized) {
     return unauthorized(401, 'A valid OAuth access token or communication Bearer token is required.', {
       origin,
