@@ -47,8 +47,8 @@ communicationMcpDiscoveryRoutes.get('/.well-known/oauth-authorization-server', (
 communicationMcpDiscoveryRoutes.get(
   '/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve',
   (c) => {
-  const origin = resolvePublicOrigin(c.req.raw);
-  c.header('Cache-Control', 'public, max-age=300');
+    const origin = resolvePublicOrigin(c.req.raw);
+    c.header('Cache-Control', 'public, max-age=300');
     return c.json(buildProtectedResourceMetadata(origin));
   }
 );
