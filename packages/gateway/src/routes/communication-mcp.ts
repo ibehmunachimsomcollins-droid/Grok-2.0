@@ -246,8 +246,7 @@ function unauthorized(
     'Cache-Control': 'no-store',
   };
   if (opts?.wwwAuthenticate && opts.origin) {
-    const metadataUrl =
-      `${opts.origin}/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve`;
+    const metadataUrl = `${opts.origin}/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve`;
     headers['WWW-Authenticate'] =
       `Bearer realm="grok-communication", resource_metadata="${metadataUrl}", ` +
       `scope="${COMMUNICATION_SCOPE}"`;
@@ -439,10 +438,7 @@ communicationMcpRoutes.get('/oauth/authorize', async (c) => {
   }
 
   if (!isPasswordConfigured()) {
-    return c.text(
-      'OAuth is unavailable: no UI password is configured on this Grok instance.',
-      503
-    );
+    return c.text('OAuth is unavailable: no UI password is configured on this Grok instance.', 503);
   }
 
   const html = renderAuthorizePage({
@@ -512,10 +508,7 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
     );
   }
   if (!password || !verifyUiPassword(password)) {
-    return c.html(
-      renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }),
-      401 as const
-    );
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }), 401 as const);
   }
 
   const grantedScope = COMMUNICATION_SCOPE;
@@ -534,8 +527,6 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
   if (state) redirect.searchParams.set('state', state);
   return c.redirect(redirect.toString(), 302);
 });
-
-// ── OAuth token endpoint ───────────────────────────────────────────────────
 
 communicationMcpRoutes.post('/oauth/token', async (c) => {
   const contentType = c.req.header('content-type') ?? '';
@@ -580,7 +571,6 @@ communicationMcpRoutes.post('/oauth/token', async (c) => {
     return c.json({ error: result.error }, result.status as 400);
   }
 
-  c.header('Cache-Control', 'no-store');
   return c.json({
     access_token: result.accessToken,
     token_type: 'Bearer',
