@@ -44,11 +44,14 @@ communicationMcpDiscoveryRoutes.get('/.well-known/oauth-authorization-server', (
   c.header('Cache-Control', 'public, max-age=300');
   return c.json(buildAuthorizationServerMetadata(origin));
 });
-communicationMcpDiscoveryRoutes.get('/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve', (c) => {
+communicationMcpDiscoveryRoutes.get(
+  '/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve',
+  (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   c.header('Cache-Control', 'public, max-age=300');
-  return c.json(buildProtectedResourceMetadata(origin));
-});
+    return c.json(buildProtectedResourceMetadata(origin));
+  }
+);
 
 interface CommunicationSession {
   server: Server;
@@ -305,10 +308,11 @@ async function handleCommunicationMcpRequest(request: Request): Promise<Response
 
   const authorized = hasValidStaticToken(request) || hasValidOAuthToken(request, origin);
   if (!authorized) {
-    return unauthorized(401, 'A valid OAuth access token or communication Bearer token is required.', {
-      origin,
-      wwwAuthenticate: true,
-    });
+    return unauthorized(
+      401,
+      'A valid OAuth access token or communication Bearer token is required.',
+      { origin, wwwAuthenticate: true }
+    );
   }
 
   const sessionId = request.headers.get('mcp-session-id');
@@ -402,7 +406,7 @@ communicationMcpRoutes.get('/info', (c) => {
 
 // ── OAuth authorize (GET = form, POST = login + issue code) ─────────────────
 
-communicationMcpRoutes.get('/oauth/authorize', (c) => {
+communicationMcpRoutes.get('/oauth/authorize', async (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   const url = new URL(c.req.url);
   const clientId = url.searchParams.get('client_id') ?? '';
@@ -484,7 +488,10 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
     return c.html(renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }), 400 as const);
   }
   if (!(await validateOAuthClient(clientId, redirectUri))) {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid OAuth client metadata or unregistered callback.' }), 400 as const);
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Invalid OAuth client metadata or unregistered callback.' }),
+      400 as const
+    );
   }
   if (codeChallengeMethod !== 'S256') {
     return c.html(renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }), 400 as const);
