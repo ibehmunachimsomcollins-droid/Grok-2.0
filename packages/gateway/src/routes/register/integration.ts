@@ -7,7 +7,6 @@
  */
 
 import type { Hono } from 'hono';
-import { communicationMcpRoutes, communicationMcpDiscoveryRoutes } from '../communication-mcp.js';
 import {
   channelRoutes,
   channelAuthRoutes,
@@ -30,8 +29,6 @@ import {
 } from '../index.js';
 
 export function registerIntegrationRoutes(app: Hono): void {
-  // RFC 8414 / RFC 9728 discovery endpoints must be reachable at the origin root.
-  app.route('/', communicationMcpDiscoveryRoutes);
   // Webhooks - mounted outside /api/v1 since external services cannot send API keys.
   // Secret path segment provides authentication.
   app.route('/webhooks', webhookRoutes);
@@ -48,8 +45,6 @@ export function registerIntegrationRoutes(app: Hono): void {
 
   // MCP (Model Context Protocol — external server connections + tool exposure)
   app.route('/api/v1/mcp', mcpRoutes);
-  // Narrow, token-protected MCP endpoint for ChatGPT ↔ Grok orchestrator communication.
-  app.route('/api/v1/mcp/communication', communicationMcpRoutes);
 
   // Local AI Providers (LM Studio, Ollama, etc.)
   app.route('/api/v1/local-providers', localProvidersRoutes);
