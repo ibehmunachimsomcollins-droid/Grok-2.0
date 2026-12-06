@@ -207,7 +207,10 @@ export function exchangeAuthorizationCode(params: {
  * for the expected resource (or when resource check is skipped for the static
  * token path handled separately).
  */
-export function validateCommunicationAccessToken(token: string, expectedResource: string): boolean {
+export function validateCommunicationAccessToken(
+  token: string,
+  expectedResource: string
+): boolean {
   cleanupExpired();
   const rec = accessTokens.get(token);
   if (!rec) return false;
