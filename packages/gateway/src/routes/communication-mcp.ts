@@ -246,9 +246,11 @@ function unauthorized(
     'Cache-Control': 'no-store',
   };
   if (opts?.wwwAuthenticate && opts.origin) {
-    const metadataUrl = `${opts.origin}/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve`;
+    const metadataUrl =
+      `${opts.origin}/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve`;
     headers['WWW-Authenticate'] =
-      `Bearer realm="grok-communication", resource_metadata="${metadataUrl}", scope="${COMMUNICATION_SCOPE}"`;
+      `Bearer realm="grok-communication", resource_metadata="${metadataUrl}", ` +
+      `scope="${COMMUNICATION_SCOPE}"`;
   }
   return new Response(JSON.stringify({ error: message }), { status, headers });
 }
@@ -292,10 +294,14 @@ async function handleCommunicationMcpRequest(request: Request): Promise<Response
 
   const authorized = hasValidStaticToken(request) || (await hasValidOAuthToken(request, origin));
   if (!authorized) {
-    return unauthorized(401, 'A valid OAuth access token or communication Bearer token is required.', {
+    return unauthorized(
+      401,
+      'A valid OAuth access token or communication Bearer token is required.',
+      {
       origin,
-      wwwAuthenticate: true,
-    });
+        wwwAuthenticate: true,
+      }
+    );
   }
 
   const sessionId = request.headers.get('mcp-session-id');
