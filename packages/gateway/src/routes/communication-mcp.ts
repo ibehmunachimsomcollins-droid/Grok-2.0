@@ -357,11 +357,14 @@ communicationMcpRoutes.all('/serve', async (c) => handleCommunicationMcpRequest(
 // Separate router for discovery endpoints (RFC 8414 / RFC 9728)
 export const communicationMcpDiscoveryRoutes = new Hono();
 
-communicationMcpDiscoveryRoutes.get('/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve', (c) => {
+communicationMcpDiscoveryRoutes.get(
+  '/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve',
+  (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   c.header('Cache-Control', 'public, max-age=300');
-  return c.json(buildProtectedResourceMetadata(origin));
-});
+    return c.json(buildProtectedResourceMetadata(origin));
+  }
+);
 
 communicationMcpDiscoveryRoutes.get('/.well-known/oauth-protected-resource', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
@@ -484,17 +487,29 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
   );
 
   if (!clientId || !redirectUri || !codeChallenge) {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }), 400 as const);
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }),
+      400 as const
+    );
   }
   const clientValid = await validateOAuthClient(clientId, redirectUri);
   if (!clientValid) {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid client_id or redirect_uri.' }), 401 as const);
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Invalid client_id or redirect_uri.' }),
+      401 as const
+    );
   }
   if (codeChallengeMethod !== 'S256') {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }), 400 as const);
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }),
+      400 as const
+    );
   }
   if (!password || !verifyUiPassword(password)) {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }), 401 as const);
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }),
+      401 as const
+    );
   }
 
   const grantedScope = COMMUNICATION_SCOPE;
@@ -567,6 +582,6 @@ communicationMcpRoutes.post('/oauth/token', async (c) => {
     scope: result.scope,
     resource: result.resource,
   });
-})
+});
 
 export { communicationMcpRoutes as default };
