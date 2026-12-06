@@ -1,134 +1,97 @@
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+/**
+ * OAuth 2.1 support for the Grok Communication MCP connector.
+ *
+ * Implements the minimal surface required by the MCP authorization spec and
+ * ChatGPT custom connectors:
+ *   - Protected Resource Metadata (RFC 9728)
+ *   - Authorization Server Metadata (RFC 8414)
+ *   - Authorization Code + PKCE (S256)
+ *   - Resource indicator (RFC 8707)
+ *   - Opaque access tokens bound to the communication MCP audience
+ *
+ * User authentication reuses the existing UI password (verifyPassword) so the
+ * operator never pastes the password into ChatGPT. Consent happens in a
+ * browser page served by this gateway.
+ *
+ * Intentionally narrow: tokens issued here only grant access to the two
+ * communication tools. They do not unlock the rest of the application.
+ */
 
-const COMMUNICATION_SCOPE = 'grok.communication';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { PUBLIC_BASE_URL } from '../config/defaults.js';
+import { getPasswordHash, isPasswordConfigured, verifyPassword } from './ui-session.js';
+import { getLog } from './log.js';
 
-const AUTH_CODE_TTL_MS = 10 * 60 * 1000;
-const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
+const log = getLog('CommunicationMcpOAuth');
 
-interface AuthorizationCodeRecord {
+/** Scope granted by this AS — maps 1:1 to the two communication tools. */
+export const COMMUNICATION_SCOPE = 'mcp:communication';
+
+const AUTH_CODE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+const ACCESS_TOKEN_TTL_SEC = 3600;
+
+interface AuthCodeRecord {
   codeChallenge: string;
   codeChallengeMethod: 'S256';
   redirectUri: string;
   clientId: string;
   resource: string;
   scope: string;
-  createdAt: number;
+  expiresAt: number;
+  used: boolean;
 }
 
 interface AccessTokenRecord {
   clientId: string;
   resource: string;
   scope: string;
-  createdAt: number;
+  expiresAt: number;
 }
 
-const authCodes = new Map<string, AuthorizationCodeRecord>();
+const authCodes = new Map<string, AuthCodeRecord>();
 const accessTokens = new Map<string, AccessTokenRecord>();
 
-function base64url(input: Buffer | string): string {
-  const str = Buffer.isBuffer(input) ? input.toString('base64') : input;
-  return str.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-}
-
-function base64urlDecode(input: string): Buffer {
-  const padded = input + '='.repeat((4 - (input.length % 4)) % 4);
-  return Buffer.from(padded.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
-}
-
-function generateToken(): string {
-  return base64url(randomBytes(32));
-}
-
-function getEncryptionKey(): Buffer {
-  const secret = process.env.GROK_OAUTH_ENCRYPTION_KEY;
-  if (!secret) {
-    throw new Error('GROK_OAUTH_ENCRYPTION_KEY is not set');
+function cleanupExpired(): void {
+  const now = Date.now();
+  for (const [code, rec] of authCodes) {
+    if (rec.expiresAt <= now || rec.used) authCodes.delete(code);
   }
-  return createHash('sha256').update(secret).digest();
-}
-
-function encrypt(plaintext: string): string {
-  const key = getEncryptionKey();
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-  return base64url(Buffer.concat([iv, ciphertext, authTag]));
-}
-
-function decrypt(ciphertext: string): string {
-  const key = getEncryptionKey();
-  const data = base64urlDecode(ciphertext);
-  const iv = data.subarray(0, 12);
-  const authTag = data.subarray(data.length - 16);
-  const encrypted = data.subarray(12, data.length - 16);
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(authTag);
-  return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
-}
-
-function nowMs(): number {
-  return Date.now();
-}
-
-function cleanupExpired() {
-  const now = nowMs();
-  for (const [code, record] of authCodes) {
-    if (now - record.createdAt > AUTH_CODE_TTL_MS) {
-      authCodes.delete(code);
-    }
-  }
-  for (const [token, record] of accessTokens) {
-    if (now - record.createdAt > ACCESS_TOKEN_TTL_MS) {
-      accessTokens.delete(token);
-    }
+  for (const [token, rec] of accessTokens) {
+    if (rec.expiresAt <= now) accessTokens.delete(token);
   }
 }
 
-setInterval(cleanupExpired, 60 * 1000);
+function randomToken(bytes = 32): string {
+  return randomBytes(bytes).toString('base64url');
+}
 
+function sha256Base64Url(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('base64url');
+}
+
+/**
+ * Resolve the canonical public origin for this gateway.
+ * Prefer PUBLIC_BASE_URL; fall back to request headers when unset.
+ */
+export function resolvePublicOrigin(request: Request): string {
+  if (PUBLIC_BASE_URL) {
+    return PUBLIC_BASE_URL.replace(/\/$/, '');
+  }
+  const url = new URL(request.url);
+  const proto =
+    request.headers.get('x-forwarded-proto') ?? (url.protocol === 'https:' ? 'https' : 'http');
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? url.host;
+  return `${proto}://${host}`;
+}
+
+/** Canonical resource identifier for the communication MCP endpoint. */
 export function communicationResourceUrl(origin: string): string {
   return `${origin.replace(/\/$/, '')}/api/v1/mcp/communication/serve`;
 }
 
 export function authorizationServerIssuer(origin: string): string {
   return origin.replace(/\/$/, '');
-}
-
-/** Validate ChatGPT's CIMD document and its exact registered callback URI. */
-export async function validateOAuthClient(clientId: string, redirectUri: string): Promise<boolean> {
-  try {
-    const url = new URL(clientId);
-    if (
-      url.protocol !== 'https:' ||
-      url.hostname !== 'chatgpt.com' ||
-      !url.pathname ||
-      url.username ||
-      url.password
-    ) {
-      return false;
-    }
-    const response = await fetch(url.toString(), {
-      redirect: 'error',
-      signal: AbortSignal.timeout(5000),
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) return false;
-    const doc = (await response.json()) as {
-      client_id?: unknown;
-      redirect_uris?: unknown;
-      token_endpoint_auth_method?: unknown;
-    };
-    return (
-      doc.client_id === clientId &&
-      Array.isArray(doc.redirect_uris) &&
-      doc.redirect_uris.includes(redirectUri) &&
-      (doc.token_endpoint_auth_method === undefined || doc.token_endpoint_auth_method === 'none')
-    );
-  } catch {
-    return false;
-  }
 }
 
 export function buildProtectedResourceMetadata(origin: string) {
@@ -139,6 +102,7 @@ export function buildProtectedResourceMetadata(origin: string) {
     authorization_servers: [issuer],
     scopes_supported: [COMMUNICATION_SCOPE],
     bearer_methods_supported: ['header'],
+    resource_documentation: `${origin}/api/v1/mcp/communication/info`,
   };
 }
 
@@ -148,15 +112,12 @@ export function buildAuthorizationServerMetadata(origin: string) {
     issuer,
     authorization_endpoint: `${issuer}/api/v1/mcp/communication/oauth/authorize`,
     token_endpoint: `${issuer}/api/v1/mcp/communication/oauth/token`,
-    registration_endpoint: `${issuer}/api/v1/mcp/communication/oauth/register`,
-    scopes_supported: [COMMUNICATION_SCOPE],
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
     scopes_supported: [COMMUNICATION_SCOPE],
-    // ChatGPT uses its HTTPS-hosted CIMD; the authorization endpoint validates
-    // the document and exact callback URI before issuing a code.
+    // ChatGPT prefers CIMD when advertised; we also accept public clients.
     client_id_metadata_document_supported: true,
   };
 }
@@ -169,7 +130,8 @@ export function createAuthorizationCode(params: {
   resource: string;
   scope: string;
 }): string {
-  const code = generateToken();
+  cleanupExpired();
+  const code = randomToken(24);
   authCodes.set(code, {
     codeChallenge: params.codeChallenge,
     codeChallengeMethod: params.codeChallengeMethod,
@@ -177,7 +139,8 @@ export function createAuthorizationCode(params: {
     clientId: params.clientId,
     resource: params.resource,
     scope: params.scope,
-    createdAt: nowMs(),
+    expiresAt: Date.now() + AUTH_CODE_TTL_MS,
+    used: false,
   });
   return code;
 }
@@ -191,70 +154,90 @@ export function exchangeAuthorizationCode(params: {
 }):
   | { accessToken: string; expiresIn: number; scope: string; resource: string }
   | { error: string; status: number } {
-  const record = authCodes.get(params.code);
-  if (!record) {
+  cleanupExpired();
+  const rec = authCodes.get(params.code);
+  if (!rec || rec.used || rec.expiresAt <= Date.now()) {
     return { error: 'invalid_grant', status: 400 };
   }
-  if (record.codeChallengeMethod !== 'S256') {
+  if (rec.clientId !== params.clientId) {
     return { error: 'invalid_grant', status: 400 };
   }
-  // Use Node.js native crypto for PKCE S256 verification
-  const computedChallenge = base64url(createHash('sha256').update(params.codeVerifier).digest());
-  if (computedChallenge !== record.codeChallenge) {
+  if (rec.redirectUri !== params.redirectUri) {
     return { error: 'invalid_grant', status: 400 };
   }
-  if (record.redirectUri !== params.redirectUri) {
+  if (params.resource && params.resource !== rec.resource) {
+    return { error: 'invalid_target', status: 400 };
+  }
+
+  // PKCE S256 verification
+  const expectedChallenge = sha256Base64Url(params.codeVerifier);
+  const a = Buffer.from(expectedChallenge);
+  const b = Buffer.from(rec.codeChallenge);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return { error: 'invalid_grant', status: 400 };
   }
-  if (record.clientId !== params.clientId) {
-    return { error: 'invalid_grant', status: 400 };
-  }
-  if (params.resource && record.resource !== params.resource) {
-    return { error: 'invalid_grant', status: 400 };
-  }
+
+  rec.used = true;
   authCodes.delete(params.code);
 
-  const accessToken = generateToken();
+  const accessToken = randomToken(32);
   accessTokens.set(accessToken, {
-    clientId: record.clientId,
-    resource: record.resource,
-    scope: record.scope,
-    createdAt: nowMs(),
+    clientId: rec.clientId,
+    resource: rec.resource,
+    scope: rec.scope,
+    expiresAt: Date.now() + ACCESS_TOKEN_TTL_MS,
+  });
+
+  log.info('Issued communication MCP access token', {
+    clientId: rec.clientId,
+    resource: rec.resource,
   });
 
   return {
     accessToken,
-    expiresIn: ACCESS_TOKEN_TTL_MS / 1000,
-    scope: record.scope,
-    resource: record.resource,
+    expiresIn: ACCESS_TOKEN_TTL_SEC,
+    scope: rec.scope,
+    resource: rec.resource,
   };
 }
 
-export async function validateCommunicationAccessToken(
-  token: string,
-  resource: string
-): Promise<boolean> {
-  const record = accessTokens.get(token);
-  if (!record) return false;
-  if (record.resource !== resource) return false;
-  if (nowMs() - record.createdAt > ACCESS_TOKEN_TTL_MS) {
+/**
+ * Validate a Bearer token for the communication MCP resource.
+ * Returns true only when the token is a live access token issued by this AS
+ * for the expected resource (or when resource check is skipped for the static
+ * token path handled separately).
+ */
+export function validateCommunicationAccessToken(token: string, expectedResource: string): boolean {
+  cleanupExpired();
+  const rec = accessTokens.get(token);
+  if (!rec) return false;
+  if (rec.expiresAt <= Date.now()) {
     accessTokens.delete(token);
+    return false;
+  }
+  // Audience / resource binding (RFC 8707)
+  if (rec.resource !== expectedResource) {
+    return false;
+  }
+  // Scope must include our communication scope
+  const scopes = rec.scope.split(/\s+/);
+  if (!scopes.includes(COMMUNICATION_SCOPE)) {
     return false;
   }
   return true;
 }
 
 export function verifyUiPassword(password: string): boolean {
-  const expected = process.env.GROK_UI_PASSWORD;
-  if (!expected) return false;
-  const expectedBuffer = Buffer.from(expected);
-  const suppliedBuffer = Buffer.from(password);
-  return (
-    expectedBuffer.length === suppliedBuffer.length &&
-    timingSafeEqual(expectedBuffer, suppliedBuffer)
-  );
+  if (!isPasswordConfigured()) return false;
+  const hash = getPasswordHash();
+  if (!hash) return false;
+  return verifyPassword(password, hash);
 }
 
+/**
+ * Minimal HTML login + consent page.
+ * Reuses the existing UI password so the user never pastes credentials into ChatGPT.
+ */
 export function renderAuthorizePage(opts: {
   clientId: string;
   redirectUri: string;
@@ -263,75 +246,87 @@ export function renderAuthorizePage(opts: {
   codeChallenge: string;
   codeChallengeMethod: string;
   resource: string;
+  error?: string;
 }): string {
-  function escapeHtml(value: string): string {
-    return value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  const safeClientId = escapeHtml(opts.clientId);
-  const safeRedirectUri = escapeHtml(opts.redirectUri);
-  const safeScope = escapeHtml(opts.scope);
-  const safeState = escapeHtml(opts.state);
-  const safeCodeChallenge = escapeHtml(opts.codeChallenge);
-  const safeCodeChallengeMethod = escapeHtml(opts.codeChallengeMethod);
-  const safeResource = escapeHtml(opts.resource);
+  const errorHtml = opts.error
+    ? `<p style="color:#b91c1c;margin:0 0 1rem">${escapeHtml(opts.error)}</p>`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grok Authorization</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Authorize Grok Communication MCP</title>
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 40px auto; padding: 24px; background: #fafafa; color: #1a1a1a; line-height: 1.6; }
-    .card { background: white; border-radius: 12px; padding: 32px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    h1 { margin: 0 0 16px; font-size: 24px; font-weight: 600; }
-    .details { margin: 16px 0; padding: 16px; background: #f5f5f5; border-radius: 8px; font-size: 14px; }
-    .details div { margin: 8px 0; }
-    
-    .label { color: #666; font-weight: 500; }
-    .value { font-family: monospace; word-break: break-all; }
-    .btn-group { display: flex; gap: 12px; margin-top: 24px; }
-    button { flex: 1; padding: 12px 24px; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
-    .btn-approve { background: #0066cc; color: white; }
-    .btn-approve:hover { background: #0052a3; }
-    .btn-deny { background: #e5e5e5; color: #333; }
-    .btn-deny:hover { background: #d0d0d0; }
-    input[type="hidden"] { display: none; }
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0f19; color: #e5e7eb; }
+    .card { width: min(420px, 92vw); background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 1.5rem; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+    h1 { font-size: 1.15rem; margin: 0 0 .5rem; }
+    p { margin: 0 0 1rem; color: #9ca3af; font-size: .9rem; line-height: 1.4; }
+    label { display: block; font-size: .85rem; margin-bottom: .35rem; color: #d1d5db; }
+    input[type=password] { width: 100%; box-sizing: border-box; padding: .65rem .75rem; border-radius: 8px; border: 1px solid #374151; background: #0b1220; color: #f9fafb; margin-bottom: 1rem; }
+    button { width: 100%; padding: .7rem 1rem; border: 0; border-radius: 8px; background: #2563eb; color: white; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .meta { font-size: .75rem; color: #6b7280; margin-top: 1rem; word-break: break-all; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Grok Authorization Request</h1>
-    <p>The application <strong>${safeClientId}</strong> is requesting access to your Grok account.</p>
-    <div class="details">
-      <div><span class="label">Scope:</span> <span class="value">${safeScope}</span></div>
-      <div><span class="label">Redirect URI:</span> <span class="value">${safeRedirectUri}</span></div>
-      <div><span class="label">Resource:</span> <span class="value">${safeResource}</span></div>
-    </div>
-    <form method="post" action="/api/v1/mcp/communication/oauth/authorize">
-      <input type="hidden" name="client_id" value="${safeClientId}" />
-      <input type="hidden" name="redirect_uri" value="${safeRedirectUri}" />
-      <input type="hidden" name="scope" value="${safeScope}" />
-      <input type="hidden" name="state" value="${safeState}" />
-      <input type="hidden" name="code_challenge" value="${safeCodeChallenge}" />
-      <input type="hidden" name="code_challenge_method" value="${safeCodeChallengeMethod}" />
-      <input type="hidden" name="resource" value="${safeResource}" />
-      <input type="hidden" name="password" value="" />
-      <div class="btn-group">
-        <button type="submit" name="approve" value="true" class="btn-approve">Allow</button>
-        <button type="submit" name="approve" value="false" class="btn-deny">Deny</button>
-      </div>
+    <h1>Authorize ChatGPT → Grok</h1>
+    <p>Sign in with your Grok 2.0 password to allow ChatGPT to send tasks and read results through the communication connector. This does not grant access to the rest of the application.</p>
+    ${errorHtml}
+    <form method="POST" action="">
+      <input type="hidden" name="client_id" value="${escapeHtml(opts.clientId)}" />
+      <input type="hidden" name="redirect_uri" value="${escapeHtml(opts.redirectUri)}" />
+      <input type="hidden" name="scope" value="${escapeHtml(opts.scope)}" />
+      <input type="hidden" name="state" value="${escapeHtml(opts.state)}" />
+      <input type="hidden" name="code_challenge" value="${escapeHtml(opts.codeChallenge)}" />
+      <input type="hidden" name="code_challenge_method" value="${escapeHtml(opts.codeChallengeMethod)}" />
+      <input type="hidden" name="resource" value="${escapeHtml(opts.resource)}" />
+      <label for="password">Grok password</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password" autofocus />
+      <button type="submit">Authorize</button>
     </form>
+    <p class="meta">Client: ${escapeHtml(opts.clientId)}<br/>Resource: ${escapeHtml(opts.resource)}</p>
   </div>
 </body>
 </html>`;
 }
 
-export { COMMUNICATION_SCOPE };
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Validate ChatGPT's HTTPS CIMD document and its exact registered callback URI. */
+export async function validateOAuthClient(clientId: string, redirectUri: string): Promise<boolean> {
+  try {
+    const url = new URL(clientId);
+    if (url.protocol !== 'https:' || url.hostname !== 'chatgpt.com' || url.username || url.password || url.port) {
+      return false;
+    }
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return false;
+    const document = (await response.json()) as {
+      client_id?: unknown;
+      redirect_uris?: unknown;
+      token_endpoint_auth_method?: unknown;
+    };
+    return document.client_id === clientId &&
+      Array.isArray(document.redirect_uris) &&
+      document.redirect_uris.includes(redirectUri) &&
+      (document.token_endpoint_auth_method === undefined || document.token_endpoint_auth_method === 'none');
+  } catch {
+    return false;
+  }
+}
