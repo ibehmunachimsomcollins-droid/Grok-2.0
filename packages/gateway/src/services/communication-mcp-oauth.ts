@@ -94,6 +94,20 @@ export function authorizationServerIssuer(origin: string): string {
   return origin.replace(/\/$/, '');
 }
 
+/** Validate ChatGPT's CIMD document and its exact registered callback URI. */
+export async function validateOAuthClient(clientId: string, redirectUri: string): Promise<boolean> {
+  try {
+    const url = new URL(clientId);
+    if (url.protocol !== 'https:' || url.hostname !== 'chatgpt.com' || !url.pathname || url.username || url.password) return false;
+    const response = await fetch(url.toString(), { redirect: 'error', signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
+    if (!response.ok) return false;
+    const doc = await response.json() as { client_id?: unknown; redirect_uris?: unknown; token_endpoint_auth_method?: unknown };
+    return doc.client_id === clientId && Array.isArray(doc.redirect_uris) && doc.redirect_uris.includes(redirectUri) && (doc.token_endpoint_auth_method === undefined || doc.token_endpoint_auth_method === 'none');
+  } catch {
+    return false;
+  }
+}
+
 export function buildProtectedResourceMetadata(origin: string) {
   const resource = communicationResourceUrl(origin);
   const issuer = authorizationServerIssuer(origin);
@@ -117,7 +131,8 @@ export function buildAuthorizationServerMetadata(origin: string) {
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
     scopes_supported: [COMMUNICATION_SCOPE],
-    // ChatGPT prefers CIMD when advertised; we also accept public clients.
+    // ChatGPT uses its HTTPS-hosted CIMD; the authorization endpoint validates
+    // the document and exact callback URI before issuing a code.
     client_id_metadata_document_supported: true,
   };
 }
