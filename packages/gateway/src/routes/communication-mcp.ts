@@ -355,23 +355,20 @@ communicationMcpRoutes.all('/serve', async (c) => handleCommunicationMcpRequest(
 
 communicationMcpRoutes.get('/.well-known/oauth-protected-resource', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
-  return c.json(buildProtectedResourceMetadata(origin), 200, {
-    'Cache-Control': 'public, max-age=300',
-  });
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildProtectedResourceMetadata(origin));
 });
 
 communicationMcpRoutes.get('/.well-known/oauth-authorization-server', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
-  return c.json(buildAuthorizationServerMetadata(origin), 200, {
-    'Cache-Control': 'public, max-age=300',
-  });
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildAuthorizationServerMetadata(origin));
 });
 
 communicationMcpRoutes.get('/oauth/metadata', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
-  return c.json(buildAuthorizationServerMetadata(origin), 200, {
-    'Cache-Control': 'public, max-age=300',
-  });
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildAuthorizationServerMetadata(origin));
 });
 
 communicationMcpRoutes.get('/info', (c) => {
@@ -467,13 +464,13 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
   );
 
   if (!clientId || !redirectUri || !codeChallenge) {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }), 400);
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }), 400 as const);
   }
   if (codeChallengeMethod !== 'S256') {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }), 400);
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }), 400 as const);
   }
   if (!password || !verifyUiPassword(password)) {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }), 401);
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }), 401 as const);
   }
 
   const grantedScope = COMMUNICATION_SCOPE;
@@ -535,18 +532,15 @@ communicationMcpRoutes.post('/oauth/token', async (c) => {
   });
 
   if ('error' in result) {
-    return c.json({ error: result.error }, result.status);
+    return c.json({ error: result.error }, result.status as 400);
   }
 
-  return c.json(
-    {
-      access_token: result.accessToken,
-      token_type: 'Bearer',
-      expires_in: result.expiresIn,
-      scope: result.scope,
-      resource: result.resource,
-    },
-    200,
-    { 'Cache-Control': 'no-store' }
-  );
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    access_token: result.accessToken,
+    token_type: 'Bearer',
+    expires_in: result.expiresIn,
+    scope: result.scope,
+    resource: result.resource,
+  });
 });
