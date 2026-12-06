@@ -200,11 +200,8 @@ export function exchangeAuthorizationCode(params: {
   if (record.codeChallengeMethod !== 'S256') {
     return { error: 'invalid_grant', status: 400 };
   }
-  const encoder = new TextEncoder();
-  const data = encoder.encode(params.codeVerifier);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  const computedChallenge = base64url(Buffer.from(hashArray));
+  // Use Node.js native crypto for PKCE S256 verification
+  const computedChallenge = base64url(createHash('sha256').update(params.codeVerifier).digest());
   if (computedChallenge !== record.codeChallenge) {
     return { error: 'invalid_grant', status: 400 };
   }
