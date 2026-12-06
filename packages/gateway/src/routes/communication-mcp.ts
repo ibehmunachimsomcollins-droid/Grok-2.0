@@ -50,7 +50,7 @@ const TOOLS = [
   {
     name: 'send_message_to_grok',
     description:
-      'Send a natural-language instruction or question to Grok 2.0's agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.',
+      'Send a natural-language instruction or question to Grok 2.0\'s agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -215,7 +215,7 @@ function createCommunicationServer(): Server {
         content: [
           {
             type: 'text' as const,
-            text: `Unknown tool: ${request.params.name}. Available tools: send_message_to_grok, get_grok_response.`, 
+            text: `Unknown tool: ${request.params.name}. Available tools: send_message_to_grok, get_grok_response.`,
           },
         ],
         isError: true,
@@ -395,7 +395,7 @@ communicationMcpRoutes.route('/', communicationMcpDiscoveryRoutes);
 
 // ── OAuth authorize (GET = form, POST = login + issue code) ─────────────────
 
-communicationMcpRoutes.get('/oauth/authorize', (c) => {
+communicationMcpRoutes.get('/oauth/authorize', async (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   const url = new URL(c.req.url);
   const clientId = url.searchParams.get('client_id') ?? '';
@@ -416,6 +416,13 @@ communicationMcpRoutes.get('/oauth/authorize', (c) => {
   if (codeChallengeMethod !== 'S256') {
     return c.text('Only code_challenge_method=S256 is supported.', 400);
   }
+
+  // Validate ChatGPT client via CIMD document
+  const clientValid = await validateOAuthClient(clientId, redirectUri);
+  if (!clientValid) {
+    return c.text('Invalid client_id or redirect_uri.', 401);
+  }
+
   if (!isPasswordConfigured()) {
     return c.text(
       'OAuth is unavailable: no UI password is configured on this Grok instance.',
