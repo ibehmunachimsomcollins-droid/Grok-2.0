@@ -31,6 +31,7 @@ import {
   resolvePublicOrigin,
   validateCommunicationAccessToken,
   verifyUiPassword,
+  validateOAuthClient,
 } from '../services/communication-mcp-oauth.js';
 import { isPasswordConfigured } from '../services/ui-session.js';
 
@@ -49,7 +50,7 @@ const TOOLS = [
   {
     name: 'send_message_to_grok',
     description:
-      'Send a natural-language instruction or question to Grok 2.0’s agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.',
+      "Send a natural-language instruction or question to Grok 2.0's agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -245,9 +246,10 @@ function unauthorized(
     'Cache-Control': 'no-store',
   };
   if (opts?.wwwAuthenticate && opts.origin) {
-    const metadataUrl = `${opts.origin}/api/v1/mcp/communication/.well-known/oauth-protected-resource`;
+    const metadataUrl = `${opts.origin}/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve`;
     headers['WWW-Authenticate'] =
-      `Bearer realm="grok-communication", resource_metadata="${metadataUrl}", scope="${COMMUNICATION_SCOPE}"`;
+      `Bearer realm="grok-communication", resource_metadata="${metadataUrl}", ` +
+      `scope="${COMMUNICATION_SCOPE}"`;
   }
   return new Response(JSON.stringify({ error: message }), { status, headers });
 }
@@ -267,12 +269,12 @@ function hasValidStaticToken(request: Request): boolean {
   );
 }
 
-function hasValidOAuthToken(request: Request, origin: string): boolean {
+async function hasValidOAuthToken(request: Request, origin: string): Promise<boolean> {
   const authorization = request.headers.get('authorization') ?? '';
   const supplied = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
   if (!supplied) return false;
   const resource = communicationResourceUrl(origin);
-  return validateCommunicationAccessToken(supplied, resource);
+  return await validateCommunicationAccessToken(supplied, resource);
 }
 
 function isConfigured(): boolean {
@@ -289,12 +291,16 @@ async function handleCommunicationMcpRequest(request: Request): Promise<Response
     );
   }
 
-  const authorized = hasValidStaticToken(request) || hasValidOAuthToken(request, origin);
+  const authorized = hasValidStaticToken(request) || (await hasValidOAuthToken(request, origin));
   if (!authorized) {
-    return unauthorized(401, 'A valid OAuth access token or communication Bearer token is required.', {
-      origin,
-      wwwAuthenticate: true,
-    });
+    return unauthorized(
+      401,
+      'A valid OAuth access token or communication Bearer token is required.',
+      {
+        origin,
+        wwwAuthenticate: true,
+      }
+    );
   }
 
   const sessionId = request.headers.get('mcp-session-id');
@@ -353,25 +359,37 @@ communicationMcpRoutes.all('/serve', async (c) => handleCommunicationMcpRequest(
 
 // ── Discovery / metadata ───────────────────────────────────────────────────
 
-communicationMcpRoutes.get('/.well-known/oauth-protected-resource', (c) => {
+// Separate router for discovery endpoints (RFC 8414 / RFC 9728)
+export const communicationMcpDiscoveryRoutes = new Hono();
+
+communicationMcpDiscoveryRoutes.get(
+  '/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve',
+  (c) => {
+    const origin = resolvePublicOrigin(c.req.raw);
+    c.header('Cache-Control', 'public, max-age=300');
+    return c.json(buildProtectedResourceMetadata(origin));
+  }
+);
+
+communicationMcpDiscoveryRoutes.get('/.well-known/oauth-protected-resource', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   c.header('Cache-Control', 'public, max-age=300');
   return c.json(buildProtectedResourceMetadata(origin));
 });
 
-communicationMcpRoutes.get('/.well-known/oauth-authorization-server', (c) => {
+communicationMcpDiscoveryRoutes.get('/.well-known/oauth-authorization-server', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   c.header('Cache-Control', 'public, max-age=300');
   return c.json(buildAuthorizationServerMetadata(origin));
 });
 
-communicationMcpRoutes.get('/oauth/metadata', (c) => {
+communicationMcpDiscoveryRoutes.get('/oauth/metadata', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   c.header('Cache-Control', 'public, max-age=300');
   return c.json(buildAuthorizationServerMetadata(origin));
 });
 
-communicationMcpRoutes.get('/info', (c) => {
+communicationMcpDiscoveryRoutes.get('/info', (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   return c.json({
     name: 'Grok Communication MCP',
@@ -386,9 +404,12 @@ communicationMcpRoutes.get('/info', (c) => {
   });
 });
 
+// Mount discovery routes on the main router
+communicationMcpRoutes.route('/', communicationMcpDiscoveryRoutes);
+
 // ── OAuth authorize (GET = form, POST = login + issue code) ─────────────────
 
-communicationMcpRoutes.get('/oauth/authorize', (c) => {
+communicationMcpRoutes.get('/oauth/authorize', async (c) => {
   const origin = resolvePublicOrigin(c.req.raw);
   const url = new URL(c.req.url);
   const clientId = url.searchParams.get('client_id') ?? '';
@@ -409,11 +430,15 @@ communicationMcpRoutes.get('/oauth/authorize', (c) => {
   if (codeChallengeMethod !== 'S256') {
     return c.text('Only code_challenge_method=S256 is supported.', 400);
   }
+
+  // Validate ChatGPT client via CIMD document
+  const clientValid = await validateOAuthClient(clientId, redirectUri);
+  if (!clientValid) {
+    return c.text('Invalid client_id or redirect_uri.', 401);
+  }
+
   if (!isPasswordConfigured()) {
-    return c.text(
-      'OAuth is unavailable: no UI password is configured on this Grok instance.',
-      503
-    );
+    return c.text('OAuth is unavailable: no UI password is configured on this Grok instance.', 503);
   }
 
   const html = renderAuthorizePage({
@@ -464,10 +489,23 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
   );
 
   if (!clientId || !redirectUri || !codeChallenge) {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }), 400 as const);
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }),
+      400 as const
+    );
+  }
+  const clientValid = await validateOAuthClient(clientId, redirectUri);
+  if (!clientValid) {
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Invalid client_id or redirect_uri.' }),
+      401 as const
+    );
   }
   if (codeChallengeMethod !== 'S256') {
-    return c.html(renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }), 400 as const);
+    return c.html(
+      renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }),
+      400 as const
+    );
   }
   if (!password || !verifyUiPassword(password)) {
     return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }), 401 as const);
@@ -489,8 +527,6 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
   if (state) redirect.searchParams.set('state', state);
   return c.redirect(redirect.toString(), 302);
 });
-
-// ── OAuth token endpoint ───────────────────────────────────────────────────
 
 communicationMcpRoutes.post('/oauth/token', async (c) => {
   const contentType = c.req.header('content-type') ?? '';
@@ -535,7 +571,6 @@ communicationMcpRoutes.post('/oauth/token', async (c) => {
     return c.json({ error: result.error }, result.status as 400);
   }
 
-  c.header('Cache-Control', 'no-store');
   return c.json({
     access_token: result.accessToken,
     token_type: 'Bearer',
@@ -544,3 +579,5 @@ communicationMcpRoutes.post('/oauth/token', async (c) => {
     resource: result.resource,
   });
 });
+
+export { communicationMcpRoutes as default };

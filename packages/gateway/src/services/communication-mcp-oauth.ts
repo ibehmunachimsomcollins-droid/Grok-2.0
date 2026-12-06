@@ -302,3 +302,40 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+/** Validate ChatGPT's HTTPS CIMD document and its exact registered callback URI. */
+export async function validateOAuthClient(clientId: string, redirectUri: string): Promise<boolean> {
+  try {
+    const url = new URL(clientId);
+    if (
+      url.protocol !== 'https:' ||
+      url.hostname !== 'chatgpt.com' ||
+      url.username ||
+      url.password ||
+      url.port
+    ) {
+      return false;
+    }
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return false;
+    const document = (await response.json()) as {
+      client_id?: unknown;
+      redirect_uris?: unknown;
+      token_endpoint_auth_method?: unknown;
+    };
+    return (
+      document.client_id === clientId &&
+      Array.isArray(document.redirect_uris) &&
+      document.redirect_uris.includes(redirectUri) &&
+      (document.token_endpoint_auth_method === undefined ||
+        document.token_endpoint_auth_method === 'none')
+    );
+  } catch {
+    return false;
+  }
+}
