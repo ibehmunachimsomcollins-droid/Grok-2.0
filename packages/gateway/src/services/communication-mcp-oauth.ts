@@ -122,8 +122,7 @@ export async function validateOAuthClient(clientId: string, redirectUri: string)
       doc.client_id === clientId &&
       Array.isArray(doc.redirect_uris) &&
       doc.redirect_uris.includes(redirectUri) &&
-      (doc.token_endpoint_auth_method === undefined ||
-        doc.token_endpoint_auth_method === 'none')
+      (doc.token_endpoint_auth_method === undefined || doc.token_endpoint_auth_method === 'none')
     );
   } catch {
     return false;
@@ -333,9 +332,9 @@ export function renderAuthorizePage(opts: {
 
 function escapeHtml(value: string): string {
   return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
     .replace(/'/g, '&#39;');
 }
