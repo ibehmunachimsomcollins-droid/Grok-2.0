@@ -1,0 +1,430 @@
+import { useRef, useEffect, useState, useCallback, lazy, Suspense } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { ChatInput, type ChatInputHandle } from '../components/ChatInput';
+import { MessageList } from '../components/MessageList';
+import { SuggestionChips } from '../components/SuggestionChips';
+import { MemoryCards } from '../components/MemoryCards';
+import { useChatStore } from '../hooks/useChatStore';
+import { ChatStarterPrompts } from '../components/ChatStarterPrompts';
+import { useGateway } from '../hooks/useWebSocket';
+import { StreamingResponseArea } from '../components/StreamingResponseArea';
+import { ChannelMessageList } from '../components/ChannelMessageList';
+import type { Conversation, ChannelInfo } from '../api';
+
+// Lazy-load rarely-used components
+const ExecutionApprovalDialog = lazy(() =>
+  import('../components/ExecutionApprovalDialog').then((m) => ({
+    default: m.ExecutionApprovalDialog,
+  }))
+);
+import { Telegram, WhatsApp, MessageSquare } from '../components/icons';
+import { chatApi } from '../api';
+import { ignoreError } from '../utils/ignore-error';
+
+export function ChatPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const {
+    messages,
+    isLoading,
+    error,
+    lastFailedMessage,
+    workspaceId,
+    streamingContent,
+    progressEvents,
+    setProvider,
+    setModel,
+    suggestions,
+    extractedMemories,
+    pendingApproval,
+    sessionId,
+    sendMessage,
+    retryLastMessage,
+    loadConversation,
+    cancelRequest,
+    clearSuggestions,
+    truncateFromMessage,
+    acceptMemory,
+    rejectMemory,
+    resolveApproval,
+    isThinking,
+    thinkingContent,
+    createSession,
+    switchSession,
+  } = useChatStore();
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatInputRef = useRef<ChatInputHandle>(null);
+
+  // Channel mode state
+  const [activeConv, setActiveConv] = useState<Conversation | null>(null);
+  const [channelMessages, setChannelMessages] = useState<
+    Array<{
+      id: string;
+      role: 'user' | 'assistant';
+      content: string;
+      timestamp: string;
+      direction: 'inbound' | 'outbound';
+      senderName?: string;
+    }>
+  >([]);
+  const [channelInfo, setChannelInfo] = useState<ChannelInfo | null>(null);
+  const [isChannelMode, setIsChannelMode] = useState(false);
+  const [showChatMenu, setShowChatMenu] = useState(false);
+  const { subscribe } = useGateway();
+
+  // Personal starters moved to ChatStarterPrompts
+
+  // WS subscription for real-time channel message updates in channel mode
+  useEffect(() => {
+    if (!isChannelMode || !channelInfo) return;
+    return subscribe<{
+      id: string;
+      channelId: string;
+      sender: string;
+      content: string;
+      timestamp: string;
+      direction: 'incoming' | 'outgoing';
+    }>('channel:message', (data) => {
+      if (data.channelId !== channelInfo.channelPluginId) return;
+      const role = data.direction === 'incoming' ? 'user' : 'assistant';
+      setChannelMessages((prev) => {
+        // Deduplicate by content+role+approximate time (optimistic messages)
+        const isOptimistic =
+          role === 'user' &&
+          prev.some(
+            (m) => m.id.startsWith('optimistic:') && m.content === data.content && m.role === 'user'
+          );
+        if (isOptimistic) {
+          // Replace the optimistic message with the real one
+          return prev.map((m) =>
+            m.id.startsWith('optimistic:') && m.content === data.content && m.role === 'user'
+              ? { ...m, id: data.id }
+              : m
+          );
+        }
+        // Avoid adding duplicates
+        if (prev.some((m) => m.id === data.id)) return prev;
+        return [
+          ...prev,
+          {
+            id: data.id,
+            role,
+            content: data.content,
+            timestamp: data.timestamp,
+            direction: data.direction === 'incoming' ? 'inbound' : 'outbound',
+            senderName: data.sender,
+          },
+        ];
+      });
+    });
+  }, [isChannelMode, channelInfo, subscribe]);
+
+  // Always let the backend resolve the configured chat model.
+  // Clear any legacy browser-side provider/model override left by older versions.
+  useEffect(() => {
+    setProvider('');
+    setModel('');
+  }, [setProvider, setModel]);
+
+  // Load conversation from URL ?conversationId= param (e.g. from Sidebar Recent click)
+  useEffect(() => {
+    const convId = searchParams.get('conversationId');
+    if (convId) {
+      handleLoadConversation(convId);
+    }
+  }, [searchParams]); // handleLoadConversation stable ref from closure
+
+  // Auto-scroll to bottom when new messages or streaming content arrives
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, streamingContent, progressEvents, suggestions, extractedMemories, channelMessages]);
+
+  const handleNewChat = useCallback(() => {
+    createSession();
+    setSearchParams({});
+    setIsChannelMode(false);
+    setActiveConv(null);
+    setChannelInfo(null);
+    setChannelMessages([]);
+    ignoreError(chatApi.resetContext('', ''), 'chatpage:resetContext');
+    chatInputRef.current?.focus();
+  }, [createSession, setSearchParams]);
+
+  useEffect(() => {
+    window.addEventListener('grok:new-chat', handleNewChat);
+    return () => window.removeEventListener('grok:new-chat', handleNewChat);
+  }, [handleNewChat]);
+
+  const handleLoadConversation = async (id: string) => {
+    try {
+      const {
+        conversation: conv,
+        messages: unified,
+        channelInfo: chInfo,
+      } = await chatApi.getUnifiedHistory(id);
+
+      if (conv.source === 'channel') {
+        // Channel mode: show unified history in separate state, not useChatStore
+        setActiveConv({ ...conv, id, source: 'channel' } as Conversation);
+        setChannelInfo(chInfo ?? null);
+        setIsChannelMode(true);
+        setChannelMessages(
+          unified
+            .filter((m) => m.role === 'user' || m.role === 'assistant')
+            .map((m) => ({
+              id: m.id,
+              role: m.role as 'user' | 'assistant',
+              content: m.content,
+              timestamp: m.createdAt,
+              direction: m.direction,
+              senderName: m.senderName,
+            }))
+        );
+        // Also set the session so the sidebar highlights correctly
+        loadConversation(id, []);
+        setSearchParams({});
+      } else {
+        // Web mode: load into useChatStore as usual
+        setIsChannelMode(false);
+        setActiveConv(null);
+        setChannelInfo(null);
+        setChannelMessages([]);
+        const msgs = unified
+          .filter((m) => m.role === 'user' || m.role === 'assistant')
+          .map((m) => ({
+            id: m.id,
+            role: m.role as 'user' | 'assistant',
+            content: m.content,
+            timestamp: m.createdAt,
+            toolCalls: (m.toolCalls ?? undefined) as
+              Array<{ id: string; name: string; arguments: Record<string, unknown> }> | undefined,
+            isError: m.isError,
+            attachments: m.attachments ?? undefined,
+          }));
+        if (msgs.length > 0) {
+          loadConversation(id, msgs);
+        } else {
+          // DB has no messages (early persist only) — try in-memory session
+          switchSession(id);
+        }
+        setSearchParams({});
+      }
+      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'instant' }), 50);
+    } catch {
+      // Fallback — just set the session ID so next message continues correctly
+      setIsChannelMode(false);
+      setActiveConv(null);
+      loadConversation(id, []);
+    }
+  };
+
+  const handleSendChannelMessage = useCallback(
+    async (text: string) => {
+      if (!activeConv) return;
+      // Optimistically append the user message
+      const optimisticId = `optimistic:${Date.now()}`;
+      setChannelMessages((prev) => [
+        ...prev,
+        {
+          id: optimisticId,
+          role: 'user',
+          content: text,
+          timestamp: new Date().toISOString(),
+          direction: 'inbound' as const,
+        },
+      ]);
+      try {
+        await chatApi.sendChannelMessage(activeConv.id, text);
+      } catch {
+        // Remove optimistic message on failure
+        setChannelMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+      }
+    },
+    [activeConv]
+  );
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      {/* Main chat area — ConversationSidebar moved to left Sidebar */}
+      <div className="flex flex-col flex-1 min-w-0">
+        {/* Header */}
+        <header className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-white/10 bg-[#151518]">
+          <div className="flex items-center gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-text-primary dark:text-dark-text-primary flex items-center gap-2">
+                {isChannelMode ? (
+                  <>
+                    {activeConv?.channelPlatform === 'telegram' ? (
+                      <Telegram className="w-5 h-5 text-primary" />
+                    ) : activeConv?.channelPlatform === 'whatsapp' ? (
+                      <WhatsApp className="w-5 h-5 text-primary" />
+                    ) : (
+                      <MessageSquare className="w-5 h-5 text-primary" />
+                    )}
+                    {activeConv?.title ?? activeConv?.channelSenderName ?? 'Channel Chat'}
+                    <span className="px-1.5 py-0.5 text-xs font-medium bg-primary/10 text-primary rounded-full capitalize">
+                      {activeConv?.channelPlatform ?? 'channel'}
+                    </span>
+                  </>
+                ) : (
+                  'Grok 2.0'
+                )}
+              </h2>
+              <p className="text-sm text-text-muted dark:text-dark-text-muted">
+                {isChannelMode
+                  ? `${activeConv?.channelSenderName ? `with ${activeConv.channelSenderName} · ` : ''}Messages go to ${activeConv?.channelPlatform ?? 'channel'}`
+                  : 'Your AI assistant'}
+              </p>
+            </div>
+          </div>
+
+          <div className="relative">
+            <button
+              onClick={() => setShowChatMenu((open) => !open)}
+              aria-label="More chat options"
+              aria-expanded={showChatMenu}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-2xl leading-none text-zinc-200 transition hover:bg-white/10"
+            >
+              ⋯
+            </button>
+            {showChatMenu && (
+              <div className="absolute right-0 top-12 z-50 w-52 overflow-hidden rounded-2xl border border-white/10 bg-[#202024] p-1.5 shadow-2xl">
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    navigate('/history');
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  Search chats
+                </button>
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    navigate('/history');
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  View history
+                </button>
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    handleNewChat();
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  New chat
+                </button>
+                <button
+                  onClick={() => {
+                    setShowChatMenu(false);
+                    navigate('/settings');
+                  }}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/10"
+                >
+                  Settings
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* Channel mode message list */}
+        {isChannelMode && <ChannelMessageList messages={channelMessages} ref={messagesEndRef} />}
+
+        {/* Messages */}
+        {!isChannelMode && (
+          <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+            {messages.length === 0 ? (
+              <ChatStarterPrompts
+                show
+                onSend={sendMessage}
+                onDraftQuestions={(text) => chatInputRef.current?.setValue(text)}
+              />
+            ) : (
+              <>
+                <MessageList
+                  messages={messages}
+                  onRetry={retryLastMessage}
+                  canRetry={!!lastFailedMessage && !isLoading}
+                  workspaceId={workspaceId || sessionId}
+                  onSuggestionSelect={(_title, detail) => {
+                    clearSuggestions();
+                    chatInputRef.current?.setValue(detail);
+                  }}
+                  onEdit={(messageId, content) => {
+                    truncateFromMessage(messageId);
+                    chatInputRef.current?.setValue(content);
+                    chatInputRef.current?.focus();
+                  }}
+                />
+
+                <StreamingResponseArea
+                  isLoading={isLoading}
+                  streamingContent={streamingContent}
+                  thinkingContent={thinkingContent}
+                  isThinking={isThinking}
+                  progressEvents={progressEvents}
+                />
+
+                {!isLoading && extractedMemories.length > 0 && messages.length > 0 && (
+                  <div className="px-4">
+                    <MemoryCards
+                      memories={extractedMemories}
+                      onAccept={acceptMemory}
+                      onReject={rejectMemory}
+                    />
+                  </div>
+                )}
+
+                {!isLoading && suggestions.length > 0 && messages.length > 0 && (
+                  <div className="px-4">
+                    <SuggestionChips
+                      suggestions={suggestions}
+                      onSelect={(s) => {
+                        clearSuggestions();
+                        chatInputRef.current?.setValue(s.detail);
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div ref={messagesEndRef} />
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Error display (web mode only) */}
+        {!isChannelMode && error && (
+          <div className="mx-4 sm:mx-6 mb-4 px-4 py-2 bg-error/10 border border-error/20 rounded-lg text-error text-sm">
+            {error}
+          </div>
+        )}
+
+        {/* Input */}
+        <div className="px-4 py-4 sm:px-6 border-t border-white/10 bg-[#151518]">
+          <ChatInput
+            ref={chatInputRef}
+            onSend={isChannelMode ? handleSendChannelMessage : sendMessage}
+            onStop={cancelRequest}
+            isLoading={isLoading}
+            placeholder={
+              isChannelMode ? `Message ${activeConv?.channelPlatform ?? 'channel'}…` : undefined
+            }
+          />
+        </div>
+
+        {/* Execution Approval Dialog */}
+        {pendingApproval && (
+          <Suspense fallback={null}>
+            <ExecutionApprovalDialog approval={pendingApproval} onResolve={resolveApproval} />
+          </Suspense>
+        )}
+      </div>{' '}
+      {/* end main chat area */}
+    </div>
+  );
+}
