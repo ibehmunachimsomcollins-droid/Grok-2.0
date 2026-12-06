@@ -9,10 +9,7 @@
 import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { getAgenticOrchestrator } from './agentic.js';
 
@@ -122,23 +119,25 @@ function createCommunicationServer(): Server {
         });
 
         return {
-          content: [{
-            type: 'text' as const,
-            text: jsonText({
-              task_id: report.id,
-              status: report.status,
-              response: report.summary,
-              error: report.error ?? null,
-              total_cost_usd: report.totalCostUsd,
-              duration_ms: report.totalDurationMs,
-              steps: report.stepResults.map((step) => ({
-                executor: step.step.executorKind,
-                status: step.status,
-                output: step.output,
-                error: step.error,
-              })),
-            }),
-          }],
+          content: [
+            {
+              type: 'text' as const,
+              text: jsonText({
+                task_id: report.id,
+                status: report.status,
+                response: report.summary,
+                error: report.error ?? null,
+                total_cost_usd: report.totalCostUsd,
+                duration_ms: report.totalDurationMs,
+                steps: report.stepResults.map((step) => ({
+                  executor: step.step.executorKind,
+                  status: step.status,
+                  output: step.output,
+                  error: step.error,
+                })),
+              }),
+            },
+          ],
         };
       }
 
@@ -165,26 +164,28 @@ function createCommunicationServer(): Server {
         }
 
         return {
-          content: [{
-            type: 'text' as const,
-            text: jsonText({
-              task_id: report.id,
-              status: report.status,
-              response: report.summary,
-              error: report.error ?? null,
-              total_cost_usd: report.totalCostUsd,
-              duration_ms: report.totalDurationMs,
-              steps: report.stepResults.map((step) => ({
-                executor: step.step.executorKind,
-                capability_id: step.step.capabilityId,
-                status: step.status,
-                output: step.output,
-                error: step.error,
-              })),
-              started_at: report.startedAt.toISOString(),
-              completed_at: report.completedAt?.toISOString() ?? null,
-            }),
-          }],
+          content: [
+            {
+              type: 'text' as const,
+              text: jsonText({
+                task_id: report.id,
+                status: report.status,
+                response: report.summary,
+                error: report.error ?? null,
+                total_cost_usd: report.totalCostUsd,
+                duration_ms: report.totalDurationMs,
+                steps: report.stepResults.map((step) => ({
+                  executor: step.step.executorKind,
+                  capability_id: step.step.capabilityId,
+                  status: step.status,
+                  output: step.output,
+                  error: step.error,
+                })),
+                started_at: report.startedAt.toISOString(),
+                completed_at: report.completedAt?.toISOString() ?? null,
+              }),
+            },
+          ],
         };
       }
 
@@ -199,7 +200,12 @@ function createCommunicationServer(): Server {
       };
     } catch (error) {
       return {
-        content: [{ type: 'text' as const, text: `Grok communication failed: ${error instanceof Error ? error.message : String(error)}` }],
+        content: [
+          {
+            type: 'text' as const,
+            text: `Grok communication failed: ${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
         isError: true,
       };
     }
@@ -288,6 +294,4 @@ async function handleCommunicationMcpRequest(request: Request): Promise<Response
   return transport.handleRequest(request);
 }
 
-communicationMcpRoutes.all('/serve', async (c) =>
-  handleCommunicationMcpRequest(c.req.raw)
-);
+communicationMcpRoutes.all('/serve', async (c) => handleCommunicationMcpRequest(c.req.raw));
