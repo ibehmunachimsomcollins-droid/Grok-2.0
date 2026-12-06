@@ -1,26 +1,44 @@
-import {
-  McpServer,
-  ResourceTemplate,
-} from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { z } from "zod";
-import { randomUUID } from "crypto";
-import { Request, Response, NextFunction } from "express";
-import { communicationMcpDiscoveryRoutes } from "./communication-mcp-discovery.js";
+/**
+ * Grok Communication MCP
+ *
+ * A deliberately narrow MCP surface for ChatGPT and other trusted clients.
+ * It can submit a task to Grok's shared agentic orchestrator and retrieve its
+ * report. It does not expose the general tool registry or administration APIs.
+ *
+ * Authentication:
+ *   1. OAuth 2.1 (authorization code + PKCE S256) — preferred for ChatGPT
+ *   2. Static Bearer token via GROK_COMMUNICATION_MCP_TOKEN — fallback / CLI
+ *
+ * OAuth tokens are audience-bound to this resource and scoped only to the two
+ * communication tools.
+ */
+
+import { timingSafeEqual, randomUUID } from 'node:crypto';
+import { Hono } from 'hono';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { getAgenticOrchestrator } from './agentic.js';
 import {
   COMMUNICATION_SCOPE,
+  authorizationServerIssuer,
+  buildAuthorizationServerMetadata,
+  buildProtectedResourceMetadata,
   communicationResourceUrl,
+  createAuthorizationCode,
+  exchangeAuthorizationCode,
+  renderAuthorizePage,
   resolvePublicOrigin,
   validateCommunicationAccessToken,
   verifyUiPassword,
   validateOAuthClient,
-} from "../services/communication-mcp-oauth.js";
-import { isPasswordConfigured } from "../services/ui-session.js";
+} from '../services/communication-mcp-oauth.js';
+import { isPasswordConfigured } from '../services/ui-session.js';
 
 export const communicationMcpRoutes = new Hono();
 
 interface CommunicationSession {
-  server: McpServer;
+  server: Server;
   transport: WebStandardStreamableHTTPServerTransport;
   lastActivity: number;
 }
@@ -30,474 +48,508 @@ const SESSION_MAX_AGE_MS = 30 * 60 * 1000;
 
 const TOOLS = [
   {
-    name: "send_message_to_grok",
+    name: 'send_message_to_grok',
     description:
-      "Send a natural-language instruction or question to Grok 2.0's agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.",
+      'Send a natural-language instruction or question to Grok 2.0's agentic orchestrator. Grok routes the task to its execution capabilities and returns the task ID, status, and available result.',
     inputSchema: {
-      type: "object",
+      type: 'object',
       properties: {
-        message: { type: "string", description: "The instruction or question to send to Grok" },
-        sessionId: { type: "string", description: "Optional session ID to continue a conversation" },
+        message: {
+          type: 'string',
+          description: 'The instruction or question for Grok.',
+          minLength: 1,
+          maxLength: 10000,
+        },
+        context: {
+          type: 'string',
+          description: 'Optional prior conversation context needed to understand this message.',
+          maxLength: 20000,
+        },
+        expected_output: {
+          type: 'string',
+          description: 'Optional description of the response or deliverable expected.',
+          maxLength: 1000,
+        },
       },
-      required: ["message"],
+      required: ['message'],
     },
   },
   {
-    name: "get_grok_response",
+    name: 'get_grok_response',
     description:
-      "Retrieve the response from Grok for a previously sent message. Returns the task result, status, and any available output.",
+      'Retrieve the latest status, summary, and execution-step results for a task previously submitted to Grok. Requires the task ID returned by send_message_to_grok.',
     inputSchema: {
-      type: "object",
+      type: 'object',
       properties: {
-        taskId: { type: "string", description: "The task ID returned from send_message_to_grok" },
+        task_id: { type: 'string', description: 'Task ID returned by send_message_to_grok.' },
       },
-      required: ["taskId"],
+      required: ['task_id'],
     },
   },
 ];
 
-function createMcpServer(): McpServer {
-  const server = new McpServer({
-    name: "grok-communication",
-    version: "1.0.0",
-  });
+function jsonText(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
 
-  for (const tool of TOOLS) {
-    server.tool(tool.name, tool.description, tool.inputSchema, async (args) => {
-      const sessionId = (args as any).sessionId || randomUUID();
-      const message = (args as any).message;
-      const taskId = (args as any).taskId;
+function createCommunicationServer(): Server {
+  const server = new Server(
+    { name: 'grok-communication', version: '1.0.0' },
+    { capabilities: { tools: {} } }
+  );
 
-      if (tool.name === "send_message_to_grok") {
-        // This would integrate with Grok's orchestrator
-        // For now, return a mock response
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [...TOOLS],
+  }));
+
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const args = (request.params.arguments ?? {}) as Record<string, unknown>;
+
+    try {
+      if (request.params.name === 'send_message_to_grok') {
+        const message = typeof args.message === 'string' ? args.message.trim() : '';
+        if (!message || message.length > 10000) {
+          return {
+            content: [
+              {
+                type: 'text' as const,
+                text: 'message is required and must be at most 10,000 characters.',
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        const context = typeof args.context === 'string' ? args.context.trim() : '';
+        const expectedOutput =
+          typeof args.expected_output === 'string' ? args.expected_output.trim() : '';
+
+        const report = await getAgenticOrchestrator().execute({
+          name: 'Message from ChatGPT',
+          description: [
+            context ? `Conversation context:\n${context}` : '',
+            `Instruction:\n${message}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+          prompt: [context, message].filter(Boolean).join('\n\n'),
+          expectedOutput:
+            expectedOutput ||
+            'Respond to the instruction and report what was done, including blockers.',
+          priority: 'normal',
+          constraints: { timeoutMs: 5 * 60 * 1000, maxTurns: 12, maxToolCalls: 30 },
+        });
+
         return {
           content: [
             {
-              type: "text",
-              text: JSON.stringify({
-                taskId: randomUUID(),
-                status: "accepted",
-                message: "Message sent to Grok orchestrator",
-                sessionId,
-              }, null, 2),
+              type: 'text' as const,
+              text: jsonText({
+                task_id: report.id,
+                status: report.status,
+                response: report.summary,
+                error: report.error ?? null,
+                total_cost_usd: report.totalCostUsd,
+                duration_ms: report.totalDurationMs,
+                steps: report.stepResults.map((step) => ({
+                  executor: step.step.executorKind,
+                  status: step.status,
+                  output: step.output,
+                  error: step.error,
+                })),
+              }),
             },
           ],
         };
       }
 
-      if (tool.name === "get_grok_response") {
+      if (request.params.name === 'get_grok_response') {
+        const taskId = typeof args.task_id === 'string' ? args.task_id.trim() : '';
+        if (!taskId) {
+          return {
+            content: [{ type: 'text' as const, text: 'task_id is required.' }],
+            isError: true,
+          };
+        }
+
+        const report = await getAgenticOrchestrator().getReport(taskId);
+        if (!report) {
+          return {
+            content: [
+              {
+                type: 'text' as const,
+                text: `No Grok task report found for task_id ${taskId}.`,
+              },
+            ],
+            isError: true,
+          };
+        }
+
         return {
           content: [
             {
-              type: "text",
-              text: JSON.stringify({
-                taskId,
-                status: "completed",
-                result: "Task completed successfully",
-              }, null, 2),
+              type: 'text' as const,
+              text: jsonText({
+                task_id: report.id,
+                status: report.status,
+                response: report.summary,
+                error: report.error ?? null,
+                total_cost_usd: report.totalCostUsd,
+                duration_ms: report.totalDurationMs,
+                steps: report.stepResults.map((step) => ({
+                  executor: step.step.executorKind,
+                  capability_id: step.step.capabilityId,
+                  status: step.status,
+                  output: step.output,
+                  error: step.error,
+                })),
+                started_at: report.startedAt.toISOString(),
+                completed_at: report.completedAt?.toISOString() ?? null,
+              }),
             },
           ],
         };
       }
 
       return {
-        content: [{ type: "text", text: "Unknown tool" }],
+        content: [
+          {
+            type: 'text' as const,
+            text: `Unknown tool: ${request.params.name}. Available tools: send_message_to_grok, get_grok_response.`, 
+          },
+        ],
         isError: true,
       };
-    });
-  }
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: `Grok communication failed: ${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  });
 
   return server;
 }
 
-function getOrCreateSession(sessionId: string): CommunicationSession {
-  const existing = sessions.get(sessionId);
-  if (existing) {
-    existing.lastActivity = Date.now();
-    return existing;
-  }
-
-  const server = createMcpServer();
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: () => sessionId,
-  });
-
-  const session: CommunicationSession = {
-    server,
-    transport,
-    lastActivity: Date.now(),
+function unauthorized(
+  status: number,
+  message: string,
+  opts?: { origin?: string; wwwAuthenticate?: boolean }
+): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
   };
-
-  sessions.set(sessionId, session);
-  return session;
+  if (opts?.wwwAuthenticate && opts.origin) {
+    const metadataUrl = `${opts.origin}/api/v1/mcp/communication/.well-known/oauth-protected-resource`;
+    headers['WWW-Authenticate'] =
+      `Bearer realm="grok-communication", resource_metadata="${metadataUrl}", scope="${COMMUNICATION_SCOPE}"`;
+  }
+  return new Response(JSON.stringify({ error: message }), { status, headers });
 }
 
-function cleanupSessions() {
+function hasValidStaticToken(request: Request): boolean {
+  const expected = process.env.GROK_COMMUNICATION_MCP_TOKEN;
+  if (!expected) return false;
+  const authorization = request.headers.get('authorization') ?? '';
+  const supplied = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  if (!supplied) return false;
+
+  const expectedBuffer = Buffer.from(expected);
+  const suppliedBuffer = Buffer.from(supplied);
+  return (
+    expectedBuffer.length === suppliedBuffer.length &&
+    timingSafeEqual(expectedBuffer, suppliedBuffer)
+  );
+}
+
+function hasValidOAuthToken(request: Request, origin: string): boolean {
+  const authorization = request.headers.get('authorization') ?? '';
+  const supplied = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  if (!supplied) return false;
+  const resource = communicationResourceUrl(origin);
+  return validateCommunicationAccessToken(supplied, resource);
+}
+
+function isConfigured(): boolean {
+  return isPasswordConfigured() || Boolean(process.env.GROK_COMMUNICATION_MCP_TOKEN);
+}
+
+async function handleCommunicationMcpRequest(request: Request): Promise<Response> {
+  const origin = resolvePublicOrigin(request);
+
+  if (!isConfigured()) {
+    return unauthorized(
+      503,
+      'Grok Communication MCP is not configured (set UI password or GROK_COMMUNICATION_MCP_TOKEN).'
+    );
+  }
+
+  const authorized = hasValidStaticToken(request) || hasValidOAuthToken(request, origin);
+  if (!authorized) {
+    return unauthorized(401, 'A valid OAuth access token or communication Bearer token is required.', {
+      origin,
+      wwwAuthenticate: true,
+    });
+  }
+
+  const sessionId = request.headers.get('mcp-session-id');
   const now = Date.now();
-  for (const [sessionId, session] of sessions.entries()) {
+
+  for (const [id, session] of sessions) {
     if (now - session.lastActivity > SESSION_MAX_AGE_MS) {
-      sessions.delete(sessionId);
+      void session.server.close().catch(() => undefined);
+      void session.transport.close().catch(() => undefined);
+      sessions.delete(id);
     }
   }
+
+  if (request.method === 'GET' || request.method === 'DELETE') {
+    if (!sessionId || !sessions.has(sessionId)) {
+      return unauthorized(request.method === 'GET' ? 400 : 404, 'MCP session not found.');
+    }
+    const session = sessions.get(sessionId)!;
+    session.lastActivity = now;
+    const response = await session.transport.handleRequest(request);
+    if (request.method === 'DELETE') sessions.delete(sessionId);
+    return response;
+  }
+
+  if (request.method !== 'POST') {
+    return new Response('Method not allowed', {
+      status: 405,
+      headers: { Allow: 'GET, POST, DELETE' },
+    });
+  }
+
+  if (sessionId && sessions.has(sessionId)) {
+    const session = sessions.get(sessionId)!;
+    session.lastActivity = now;
+    return session.transport.handleRequest(request);
+  }
+
+  let server: Server;
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: () => randomUUID(),
+    onsessioninitialized: (id) => {
+      sessions.set(id, { server, transport, lastActivity: Date.now() });
+    },
+    onsessionclosed: (id) => {
+      sessions.delete(id);
+    },
+  });
+  server = createCommunicationServer();
+  await server.connect(transport);
+  return transport.handleRequest(request);
 }
 
-setInterval(cleanupSessions, 5 * 60 * 1000);
+// ── MCP protocol endpoint ──────────────────────────────────────────────────
 
-// Static token validation (for backwards compatibility)
-function validateStaticToken(authHeader: string | undefined): boolean {
-  const staticToken = process.env.GROK_COMMUNICATION_MCP_TOKEN;
-  if (!staticToken) return false;
-  if (!authHeader) return false;
-  const [scheme, token] = authHeader.split(" ");
-  if (scheme !== "Bearer") return false;
-  return token === staticToken;
-}
+communicationMcpRoutes.all('/serve', async (c) => handleCommunicationMcpRequest(c.req.raw));
 
-// OAuth 2.1 token validation
-async function validateOAuthToken(authHeader: string | undefined): Promise<{ valid: boolean; clientId?: string; scopes?: string[] }> {
-  if (!authHeader) return { valid: false };
-  const [scheme, token] = authHeader.split(" ");
-  if (scheme !== "Bearer") return { valid: false };
+// ── Discovery / metadata ───────────────────────────────────────────────────
 
-  try {
-    // This would validate the JWT token with the authorization server
-    // For now, we'll do a basic validation
-    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64").toString());
-    
-    // Check audience
-    const expectedAudience = communicationResourceUrl();
-    if (payload.aud !== expectedAudience) {
-      return { valid: false };
-    }
-
-    // Check scope
-    const scopes = payload.scope?.split(" ") || [];
-    if (!scopes.includes(COMMUNICATION_SCOPE)) {
-      return { valid: false };
-    }
-
-    // Check expiration
-    if (payload.exp && payload.exp * 1000 < Date.now()) {
-      return { valid: false };
-    }
-
-    return { valid: true, clientId: payload.client_id, scopes };
-  } catch {
-    return { valid: false };
-  }
-}
-
-// Combined authentication middleware
-authMiddleware = async (c: Context, next: Next) => {
-  const authHeader = c.req.header("Authorization");
-  
-  // Try static token first
-  if (validateStaticToken(authHeader)) {
-    return next();
-  }
-
-  // Try OAuth token
-  const oauthResult = await validateOAuthToken(authHeader);
-  if (oauthResult.valid) {
-    c.set("oauthClientId", oauthResult.clientId);
-    c.set("oauthScopes", oauthResult.scopes);
-    return next();
-  }
-
-  return c.json({ error: "Unauthorized", message: "Valid Bearer token required" }, 401);
-};
-
-// MCP endpoint - handles all MCP protocol messages
-communicationMcpRoutes.all("/serve", authMiddleware, async (c) => {
-  const sessionId = c.req.header("Mcp-Session-Id") || randomUUID();
-  const session = getOrCreateSession(sessionId);
-
-  const transport = session.transport;
-  const server = session.server;
-
-  // Handle the request through the transport
-  await transport.handleRequest(c.req.raw, c.res.raw);
-
-  c.header("Mcp-Session-Id", sessionId);
-});
-
-// OAuth 2.1 Authorization endpoint
-communicationMcpRoutes.get("/oauth/authorize", async (c) => {
-  const clientId = c.req.query("client_id");
-  const redirectUri = c.req.query("redirect_uri");
-  const responseType = c.req.query("response_type");
-  const scope = c.req.query("scope");
-  const state = c.req.query("state");
-  const codeChallenge = c.req.query("code_challenge");
-  const codeChallengeMethod = c.req.query("code_challenge_method");
-
-  // Validate required parameters
-  if (!clientId || !redirectUri || responseType !== "code") {
-    return c.json(
-      { error: "invalid_request", error_description: "Missing required parameters" },
-      400
-    );
-  }
-
-  // Validate client
-  const client = await validateOAuthClient(clientId);
-  if (!client) {
-    return c.json(
-      { error: "unauthorized_client", error_description: "Invalid client_id" },
-      401
-    );
-  }
-
-  // Validate redirect URI
-  if (!client.redirect_uris.includes(redirectUri)) {
-    return c.json(
-      { error: "invalid_request", error_description: "Invalid redirect_uri" },
-      400
-    );
-  }
-
-  // Validate PKCE
-  if (codeChallenge && codeChallengeMethod !== "S256") {
-    return c.json(
-      { error: "invalid_request", error_description: "Only S256 code challenge method supported" },
-      400
-    );
-  }
-
-  // Store authorization code request
-  const authCode = randomUUID();
-  const codeData = {
-    clientId,
-    redirectUri,
-    scope: scope || COMMUNICATION_SCOPE,
-    codeChallenge,
-    codeChallengeMethod,
-    state,
-    createdAt: Date.now(),
-  };
-
-  // In production, store in Redis/database with TTL
-  // For now, use in-memory (not suitable for production)
-  (globalThis as any).__authCodes = (globalThis as any).__authCodes || new Map();
-  (globalThis as any).__authCodes.set(authCode, codeData);
-
-  // Render authorization page
-  const html = renderAuthorizePage({
-    clientId,
-    redirectUri,
-    scope: scope || COMMUNICATION_SCOPE,
-    state,
-    authCode,
-  });
-
-  return c.html(html);
-});
-
-communicationMcpRoutes.post("/oauth/authorize", async (c) => {
-  const formData = await c.req.parseBody();
-  const authCode = formData.auth_code as string;
-  const approved = formData.approve === "true";
-
-  const codeData = (globalThis as any).__authCodes?.get(authCode);
-  if (!codeData) {
-    return c.json({ error: "invalid_grant", error_description: "Invalid authorization code" }, 400);
-  }
-
-  if (!approved) {
-    const redirectUrl = new URL(codeData.redirectUri);
-    redirectUrl.searchParams.set("error", "access_denied");
-    if (codeData.state) redirectUrl.searchParams.set("state", codeData.state);
-    return c.redirect(redirectUrl.toString());
-  }
-
-  // Generate authorization code
-  const code = randomUUID();
-  (globalThis as any).__authCodes.set(code, {
-    ...codeData,
-    code,
-    approved: true,
-  });
-
-  const redirectUrl = new URL(codeData.redirectUri);
-  redirectUrl.searchParams.set("code", code);
-  if (codeData.state) redirectUrl.searchParams.set("state", codeData.state);
-
-  return c.redirect(redirectUrl.toString());
-});
-
-// OAuth 2.1 Token endpoint
-communicationMcpRoutes.post("/oauth/token", async (c) => {
-  const contentType = c.req.header("Content-Type") || "";
-  let grantType: string;
-  let code: string | undefined;
-  let codeVerifier: string | undefined;
-  let clientId: string | undefined;
-  let clientSecret: string | undefined;
-
-  if (contentType.includes("application/json")) {
-    const body = await c.req.json();
-    grantType = body.grant_type;
-    code = body.code;
-    codeVerifier = body.code_verifier;
-    clientId = body.client_id;
-    clientSecret = body.client_secret;
-  } else {
-    const formData = await c.req.parseBody();
-    grantType = formData.grant_type as string;
-    code = formData.code as string;
-    codeVerifier = formData.code_verifier as string;
-    clientId = formData.client_id as string;
-    clientSecret = formData.client_secret as string;
-  }
-
-  if (grantType !== "authorization_code") {
-    return c.json(
-      { error: "unsupported_grant_type", error_description: "Only authorization_code grant supported" },
-      400
-    );
-  }
-
-  if (!code) {
-    return c.json({ error: "invalid_request", error_description: "Missing code parameter" }, 400);
-  }
-
-  const codeData = (globalThis as any).__authCodes?.get(code);
-  if (!codeData || !codeData.approved) {
-    return c.json({ error: "invalid_grant", error_description: "Invalid or unapproved authorization code" }, 400);
-  }
-
-  // Validate PKCE
-  if (codeData.codeChallenge) {
-    if (!codeVerifier) {
-      return c.json({ error: "invalid_grant", error_description: "Missing code_verifier" }, 400);
-    }
-    const encoder = new TextEncoder();
-    const data = encoder.encode(codeVerifier);
-    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const computedChallenge = btoa(String.fromCharCode(...hashArray))
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=/g, "");
-    
-    if (computedChallenge !== codeData.codeChallenge) {
-      return c.json({ error: "invalid_grant", error_description: "Invalid code_verifier" }, 400);
-    }
-  }
-
-  // Validate client
-  const client = await validateOAuthClient(codeData.clientId);
-  if (!client) {
-    return c.json({ error: "invalid_client", error_description: "Invalid client" }, 401);
-  }
-
-  if (clientSecret && client.client_secret !== clientSecret) {
-    return c.json({ error: "invalid_client", error_description: "Invalid client secret" }, 401);
-  }
-
-  // Generate access token (JWT)
-  const now = Math.floor(Date.now() / 1000);
-  const payload = {
-    iss: resolvePublicOrigin(),
-    sub: codeData.clientId,
-    aud: communicationResourceUrl(),
-    iat: now,
-    exp: now + 3600, // 1 hour
-    scope: codeData.scope,
-    client_id: codeData.clientId,
-  };
-
-  // In production, sign with RS256 using a private key
-  // For now, create an unsigned token (not suitable for production)
-  const header = { alg: "RS256", typ: "JWT" };
-  const token = [
-    btoa(JSON.stringify(header)).replace(/=/g, ""),
-    btoa(JSON.stringify(payload)).replace(/=/g, ""),
-    "", // signature placeholder
-  ].join(".");
-
-  // Clean up used code
-  (globalThis as any).__authCodes?.delete(code);
-
-  return c.json({
-    access_token: token,
-    token_type: "Bearer",
-    expires_in: 3600,
-    scope: codeData.scope,
-  });
-});
-
-// Discovery endpoints (also exported separately for root mounting)
+// Separate router for discovery endpoints (RFC 8414 / RFC 9728)
 export const communicationMcpDiscoveryRoutes = new Hono();
 
-// OAuth Authorization Server Metadata
-communicationMcpDiscoveryRoutes.get("/.well-known/oauth-authorization-server", async (c) => {
-  const origin = resolvePublicOrigin();
-  return c.json({
-    issuer: origin,
-    authorization_endpoint: `${origin}/api/v1/mcp/communication/oauth/authorize`,
-    token_endpoint: `${origin}/api/v1/mcp/communication/oauth/token`,
-    registration_endpoint: `${origin}/api/v1/mcp/communication/oauth/register`,
-    scopes_supported: [COMMUNICATION_SCOPE],
-    response_types_supported: ["code"],
-    grant_types_supported: ["authorization_code"],
-    code_challenge_methods_supported: ["S256"],
-    token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic", "none"],
-    token_endpoint_auth_signing_alg_values_supported: ["RS256"],
-    authorization_signing_alg_values_supported: ["RS256"],
-  });
+communicationMcpDiscoveryRoutes.get('/.well-known/oauth-protected-resource', (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildProtectedResourceMetadata(origin));
 });
 
-// OAuth Protected Resource Metadata
-communicationMcpDiscoveryRoutes.get("/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve", async (c) => {
-  const origin = resolvePublicOrigin();
-  return c.json({
-    resource: communicationResourceUrl(),
-    authorization_servers: [origin],
-    scopes_supported: [COMMUNICATION_SCOPE],
-    bearer_methods_supported: ["header"],
-  });
+communicationMcpDiscoveryRoutes.get('/.well-known/oauth-authorization-server', (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildAuthorizationServerMetadata(origin));
 });
 
-// MCP Server Metadata
-communicationMcpDiscoveryRoutes.get("/oauth/metadata", async (c) => {
-  return c.json({
-    name: "grok-communication",
-    version: "1.0.0",
-    protocol_version: "2024-11-05",
-    capabilities: {
-      tools: {},
-      resources: {},
-      prompts: {},
-    },
-    endpoints: {
-      serve: "/api/v1/mcp/communication/serve",
-    },
-  });
+communicationMcpDiscoveryRoutes.get('/oauth/metadata', (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildAuthorizationServerMetadata(origin));
 });
 
-// Info endpoint
-communicationMcpDiscoveryRoutes.get("/info", async (c) => {
+communicationMcpDiscoveryRoutes.get('/info', (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
   return c.json({
-    name: "Grok Communication MCP",
-    version: "1.0.0",
-    description: "Secure communication connector for ChatGPT to interact with Grok's agentic orchestrator",
+    name: 'Grok Communication MCP',
+    resource: communicationResourceUrl(origin),
+    authorization_server: authorizationServerIssuer(origin),
     tools: TOOLS.map((t) => ({ name: t.name, description: t.description })),
-    authentication: ["Bearer (static token)", "OAuth 2.1 with PKCE S256"],
-    endpoints: {
-      serve: "/api/v1/mcp/communication/serve",
-      authorize: "/api/v1/mcp/communication/oauth/authorize",
-      token: "/api/v1/mcp/communication/oauth/token",
-      metadata: "/api/v1/mcp/communication/oauth/metadata",
-      info: "/api/v1/mcp/communication/info",
-      oauth_authorization_server: "/.well-known/oauth-authorization-server",
-      oauth_protected_resource: "/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve",
+    scopes: [COMMUNICATION_SCOPE],
+    auth: {
+      oauth: isPasswordConfigured(),
+      static_bearer: Boolean(process.env.GROK_COMMUNICATION_MCP_TOKEN),
     },
   });
 });
 
 // Mount discovery routes on the main router
-communicationMcpRoutes.route("/", communicationMcpDiscoveryRoutes);
+communicationMcpRoutes.route('/', communicationMcpDiscoveryRoutes);
+
+// ── OAuth authorize (GET = form, POST = login + issue code) ─────────────────
+
+communicationMcpRoutes.get('/oauth/authorize', (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
+  const url = new URL(c.req.url);
+  const clientId = url.searchParams.get('client_id') ?? '';
+  const redirectUri = url.searchParams.get('redirect_uri') ?? '';
+  const responseType = url.searchParams.get('response_type') ?? '';
+  const scope = url.searchParams.get('scope') ?? COMMUNICATION_SCOPE;
+  const state = url.searchParams.get('state') ?? '';
+  const codeChallenge = url.searchParams.get('code_challenge') ?? '';
+  const codeChallengeMethod = url.searchParams.get('code_challenge_method') ?? '';
+  const resource = url.searchParams.get('resource') ?? communicationResourceUrl(origin);
+
+  if (responseType !== 'code') {
+    return c.text('Unsupported response_type. Use response_type=code.', 400);
+  }
+  if (!clientId || !redirectUri || !codeChallenge) {
+    return c.text('Missing required parameters: client_id, redirect_uri, code_challenge.', 400);
+  }
+  if (codeChallengeMethod !== 'S256') {
+    return c.text('Only code_challenge_method=S256 is supported.', 400);
+  }
+  if (!isPasswordConfigured()) {
+    return c.text(
+      'OAuth is unavailable: no UI password is configured on this Grok instance.',
+      503
+    );
+  }
+
+  const html = renderAuthorizePage({
+    clientId,
+    redirectUri,
+    scope,
+    state,
+    codeChallenge,
+    codeChallengeMethod,
+    resource,
+  });
+  c.header(
+    'Content-Security-Policy',
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+  );
+  return c.html(html);
+});
+
+communicationMcpRoutes.post('/oauth/authorize', async (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
+  const body = await c.req.parseBody();
+  const password = typeof body.password === 'string' ? body.password : '';
+  const clientId = typeof body.client_id === 'string' ? body.client_id : '';
+  const redirectUri = typeof body.redirect_uri === 'string' ? body.redirect_uri : '';
+  const scope = typeof body.scope === 'string' ? body.scope : COMMUNICATION_SCOPE;
+  const state = typeof body.state === 'string' ? body.state : '';
+  const codeChallenge = typeof body.code_challenge === 'string' ? body.code_challenge : '';
+  const codeChallengeMethod =
+    typeof body.code_challenge_method === 'string' ? body.code_challenge_method : 'S256';
+  const resource =
+    typeof body.resource === 'string' && body.resource
+      ? body.resource
+      : communicationResourceUrl(origin);
+
+  const formOpts = {
+    clientId,
+    redirectUri,
+    scope,
+    state,
+    codeChallenge,
+    codeChallengeMethod,
+    resource,
+  };
+
+  c.header(
+    'Content-Security-Policy',
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+  );
+
+  if (!clientId || !redirectUri || !codeChallenge) {
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }), 400 as const);
+  }
+  if (codeChallengeMethod !== 'S256') {
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }), 400 as const);
+  }
+  if (!password || !verifyUiPassword(password)) {
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid password.' }), 401 as const);
+  }
+
+  const grantedScope = COMMUNICATION_SCOPE;
+
+  const code = createAuthorizationCode({
+    codeChallenge,
+    codeChallengeMethod: 'S256',
+    redirectUri,
+    clientId,
+    resource,
+    scope: grantedScope,
+  });
+
+  const redirect = new URL(redirectUri);
+  redirect.searchParams.set('code', code);
+  if (state) redirect.searchParams.set('state', state);
+  return c.redirect(redirect.toString(), 302);
+});
+
+// ── OAuth token endpoint ───────────────────────────────────────────────────
+
+communicationMcpRoutes.post('/oauth/token', async (c) => {
+  const contentType = c.req.header('content-type') ?? '';
+  const params: Record<string, string> = {};
+
+  if (contentType.includes('application/json')) {
+    const json = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(json)) {
+      if (typeof v === 'string') params[k] = v;
+    }
+  } else {
+    const body = await c.req.parseBody();
+    for (const [k, v] of Object.entries(body)) {
+      if (typeof v === 'string') params[k] = v;
+    }
+  }
+
+  const grantType = params.grant_type ?? '';
+  if (grantType !== 'authorization_code') {
+    return c.json({ error: 'unsupported_grant_type' }, 400);
+  }
+
+  const code = params.code ?? '';
+  const codeVerifier = params.code_verifier ?? '';
+  const redirectUri = params.redirect_uri ?? '';
+  const clientId = params.client_id ?? '';
+  const resource = params.resource;
+
+  if (!code || !codeVerifier || !redirectUri || !clientId) {
+    return c.json({ error: 'invalid_request' }, 400);
+  }
+
+  const result = exchangeAuthorizationCode({
+    code,
+    codeVerifier,
+    redirectUri,
+    clientId,
+    resource: resource || undefined,
+  });
+
+  if ('error' in result) {
+    return c.json({ error: result.error }, result.status as 400);
+  }
+
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    access_token: result.accessToken,
+    token_type: 'Bearer',
+    expires_in: result.expiresIn,
+    scope: result.scope,
+    resource: result.resource,
+  });
+})
 
 export { communicationMcpRoutes as default };
