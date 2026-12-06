@@ -64,6 +64,14 @@ export function createAuthMiddleware(config: AuthConfig) {
       return next();
     }
 
+    // Dedicated Grok Communication MCP handles its own auth (OAuth 2.1 + optional
+    // static Bearer). Global API-key/JWT must not block ChatGPT's OAuth flow or
+    // the narrow communication endpoint.
+    const path = c.req.path;
+    if (path === '/api/v1/mcp/communication' || path.startsWith('/api/v1/mcp/communication/')) {
+      return next();
+    }
+
     const authHeader = c.req.header('Authorization');
 
     if (config.type === 'api-key') {
