@@ -1,7 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
-import { Hono } from 'hono';
 
 const COMMUNICATION_SCOPE = 'grok.communication';
 
@@ -296,6 +295,7 @@ export function renderAuthorizePage(opts: {
     h1 { margin: 0 0 16px; font-size: 24px; font-weight: 600; }
     .details { margin: 16px 0; padding: 16px; background: #f5f5f5; border-radius: 8px; font-size: 14px; }
     .details div { margin: 8px 0; }
+    
     .label { color: #666; font-weight: 500; }
     .value { font-family: monospace; word-break: break-all; }
     .btn-group { display: flex; gap: 12px; margin-top: 24px; }
