@@ -31,10 +31,24 @@ import {
   resolvePublicOrigin,
   validateCommunicationAccessToken,
   verifyUiPassword,
+  validateOAuthClient,
 } from '../services/communication-mcp-oauth.js';
 import { isPasswordConfigured } from '../services/ui-session.js';
 
 export const communicationMcpRoutes = new Hono();
+
+/** Standard root-level OAuth discovery locations required by MCP clients. */
+export const communicationMcpDiscoveryRoutes = new Hono();
+communicationMcpDiscoveryRoutes.get('/.well-known/oauth-authorization-server', (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildAuthorizationServerMetadata(origin));
+});
+communicationMcpDiscoveryRoutes.get('/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve', (c) => {
+  const origin = resolvePublicOrigin(c.req.raw);
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(buildProtectedResourceMetadata(origin));
+});
 
 interface CommunicationSession {
   server: Server;
@@ -245,7 +259,7 @@ function unauthorized(
     'Cache-Control': 'no-store',
   };
   if (opts?.wwwAuthenticate && opts.origin) {
-    const metadataUrl = `${opts.origin}/api/v1/mcp/communication/.well-known/oauth-protected-resource`;
+    const metadataUrl = `${opts.origin}/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve`;
     headers['WWW-Authenticate'] =
       `Bearer realm="grok-communication", resource_metadata="${metadataUrl}", scope="${COMMUNICATION_SCOPE}"`;
   }
@@ -406,6 +420,9 @@ communicationMcpRoutes.get('/oauth/authorize', (c) => {
   if (!clientId || !redirectUri || !codeChallenge) {
     return c.text('Missing required parameters: client_id, redirect_uri, code_challenge.', 400);
   }
+  if (!(await validateOAuthClient(clientId, redirectUri))) {
+    return c.text('Invalid OAuth client metadata or unregistered redirect URI.', 400);
+  }
   if (codeChallengeMethod !== 'S256') {
     return c.text('Only code_challenge_method=S256 is supported.', 400);
   }
@@ -465,6 +482,9 @@ communicationMcpRoutes.post('/oauth/authorize', async (c) => {
 
   if (!clientId || !redirectUri || !codeChallenge) {
     return c.html(renderAuthorizePage({ ...formOpts, error: 'Missing OAuth parameters.' }), 400 as const);
+  }
+  if (!(await validateOAuthClient(clientId, redirectUri))) {
+    return c.html(renderAuthorizePage({ ...formOpts, error: 'Invalid OAuth client metadata or unregistered callback.' }), 400 as const);
   }
   if (codeChallengeMethod !== 'S256') {
     return c.html(renderAuthorizePage({ ...formOpts, error: 'Only S256 PKCE is supported.' }), 400 as const);
