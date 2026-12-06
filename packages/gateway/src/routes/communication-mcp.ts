@@ -298,7 +298,7 @@ async function handleCommunicationMcpRequest(request: Request): Promise<Response
       401,
       'A valid OAuth access token or communication Bearer token is required.',
       {
-      origin,
+        origin,
         wwwAuthenticate: true,
       }
     );
