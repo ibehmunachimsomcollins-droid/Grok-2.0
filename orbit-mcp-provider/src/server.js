@@ -11,8 +11,8 @@ const ORBIT_API_AUTH_HEADER = process.env.ORBIT_API_AUTH_HEADER || "Authorizatio
 const ORBIT_API_AUTH_PREFIX = process.env.ORBIT_API_AUTH_PREFIX ?? "Bearer ";
 const MCP_ACCESS_TOKEN = process.env.MCP_ACCESS_TOKEN || "";
 
-if (!ORBIT_API_URL || !ORBIT_API_KEY || !MCP_ACCESS_TOKEN) {
-  console.error("Missing required configuration: ORBIT_API_URL, ORBIT_API_KEY, MCP_ACCESS_TOKEN");
+if (!ORBIT_API_URL || !MCP_ACCESS_TOKEN) {
+  console.error("Missing required configuration: ORBIT_API_URL, MCP_ACCESS_TOKEN");
   process.exit(1);
 }
 
@@ -40,6 +40,9 @@ function createMcpServer() {
     const { name, arguments: args = {} } = request.params;
     if (!tools.some((tool) => tool.name === name)) {
       return { content: [{ type: "text", text: `Unknown provider tool: ${name}` }], isError: true };
+    }
+    if (!ORBIT_API_KEY) {
+      return { content: [{ type: "text", text: "Orbit upstream authentication is not configured. Set ORBIT_API_KEY in the Render service environment." }], isError: true };
     }
     try {
       const response = await fetch(`${ORBIT_API_URL}/api/v1/mcp/tool-call`, {
