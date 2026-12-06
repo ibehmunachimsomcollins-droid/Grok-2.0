@@ -104,6 +104,15 @@ export function createUiSessionMiddleware(options: UiSessionMiddlewareOptions = 
       return next();
     }
 
+    // OAuth discovery metadata is public by design and must be reachable before authorization.
+    if (
+      relativePath === '/.well-known/oauth-authorization-server' ||
+      relativePath === '/.well-known/oauth-protected-resource' ||
+      relativePath === '/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve'
+    ) {
+      return next();
+    }
+
     const token = sessionAuth.token;
     if (token && (await validateSession(token))) {
       if (shouldEnforceCsrf(c.req.method, sessionAuth.source) && !isTrustedBrowserOrigin(c)) {
