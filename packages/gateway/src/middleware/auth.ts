@@ -72,6 +72,15 @@ export function createAuthMiddleware(config: AuthConfig) {
       return next();
     }
 
+    // OAuth discovery documents are public metadata; resource access remains protected.
+    if (
+      path === '/.well-known/oauth-authorization-server' ||
+      path === '/.well-known/oauth-protected-resource' ||
+      path === '/.well-known/oauth-protected-resource/api/v1/mcp/communication/serve'
+    ) {
+      return next();
+    }
+
     const authHeader = c.req.header('Authorization');
 
     if (config.type === 'api-key') {
