@@ -1,6 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { SignJWT, jwtVerify } from 'jose';
 
 const COMMUNICATION_SCOPE = 'grok.communication';
 
