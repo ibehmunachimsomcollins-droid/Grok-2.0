@@ -100,10 +100,7 @@ export function createUiSessionMiddleware(options: UiSessionMiddlewareOptions = 
 
     // Communication MCP handles its own auth (OAuth 2.1 + optional static Bearer).
     // Must not be blocked by the UI-password gate or ChatGPT discovery/authorize fails.
-    if (
-      relativePath === '/mcp/communication' ||
-      relativePath.startsWith('/mcp/communication/')
-    ) {
+    if (relativePath === '/mcp/communication' || relativePath.startsWith('/mcp/communication/')) {
       return next();
     }
 
