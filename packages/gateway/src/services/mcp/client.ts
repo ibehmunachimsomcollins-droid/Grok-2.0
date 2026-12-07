@@ -44,7 +44,7 @@ interface McpConnection {
 function isLegacySseFallbackEligible(error: unknown): boolean {
   const message = getErrorText(error);
   return (
-    /\\b(?:404|405|406|415|501)\\b/.test(message) ||
+    /\b(?:404|405|406|415|501)\b/.test(message) ||
     /method not allowed|unsupported media type|not acceptable|unknown method/i.test(message)
   );
 }
