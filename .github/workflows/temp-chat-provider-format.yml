@@ -1,0 +1,31 @@
+name: Temporary chat provider formatting
+on:
+  push:
+    branches:
+      - fix/intermittent-chat-stream-failures
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/intermittent-chat-stream-failures
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.29.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm exec prettier --write packages/ui/src/hooks/chat/chat-provider.tsx
+      - name: Commit formatted file and remove temporary workflow
+        run: |
+          rm .github/workflows/temp-chat-provider-format.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/ui/src/hooks/chat/chat-provider.tsx .github/workflows/temp-chat-provider-format.yml
+          git commit -m "style: apply Prettier to chat provider"
+          git push origin HEAD:fix/intermittent-chat-stream-failures
