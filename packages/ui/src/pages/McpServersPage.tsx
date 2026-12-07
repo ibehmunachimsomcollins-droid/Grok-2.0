@@ -885,7 +885,14 @@ export function McpServersPage() {
     }
 
     const bearerToken = form.bearerToken.trim();
-    if (bearerToken) extraHeaders.Authorization = `Bearer ${bearerToken}`;
+    if (bearerToken) {
+      // HTTP header names are case-insensitive. Replace any custom
+      // Authorization spelling rather than sending duplicate credentials.
+      for (const key of Object.keys(extraHeaders)) {
+        if (key.toLowerCase() === 'authorization') delete extraHeaders[key];
+      }
+      extraHeaders.Authorization = `Bearer ${bearerToken}`;
+    }
 
     if (form.transport !== 'stdio') {
       try {
