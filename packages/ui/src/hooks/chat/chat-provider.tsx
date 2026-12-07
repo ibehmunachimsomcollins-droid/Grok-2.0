@@ -59,14 +59,18 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     try {
       if (v) localStorage.setItem(STORAGE_KEYS.CHAT_PROVIDER, v);
       else localStorage.removeItem(STORAGE_KEYS.CHAT_PROVIDER);
-    } catch { /* */ }
+    } catch {
+      /* */
+    }
   }, []);
   const setModel = useCallback((v: string) => {
     setModelState(v);
     try {
       if (v) localStorage.setItem(STORAGE_KEYS.CHAT_MODEL, v);
       else localStorage.removeItem(STORAGE_KEYS.CHAT_MODEL);
-    } catch { /* */ }
+    } catch {
+      /* */
+    }
   }, []);
   const [agentId, setAgentId] = useState<string | null>(null);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
@@ -86,13 +90,22 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     try {
       if (id) localStorage.setItem(STORAGE_KEYS.CHAT_SESSION_ID, id);
       else localStorage.removeItem(STORAGE_KEYS.CHAT_SESSION_ID);
-    } catch { /* */ }
+    } catch {
+      /* */
+    }
   }, []);
   const [sessionInfo, setSessionInfo] = useState<SessionInfo | null>(null);
   const {
-    isCompacting, autoCompactPrompt, autoCompactDisabled, lastCompactionSummary,
-    applySessionInfo, dismissAutoCompactPrompt, disableAutoCompactPrompt,
-    clearLastCompactionSummary, resetAutoCompactPrompt, compactSession,
+    isCompacting,
+    autoCompactPrompt,
+    autoCompactDisabled,
+    lastCompactionSummary,
+    applySessionInfo,
+    dismissAutoCompactPrompt,
+    disableAutoCompactPrompt,
+    clearLastCompactionSummary,
+    resetAutoCompactPrompt,
+    compactSession,
   } = useAutoCompact({ provider, model, setSessionInfo });
   const [isThinking, setIsThinking] = useState(false);
   const [thinkingContent, setThinkingContent] = useState('');
@@ -104,12 +117,30 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const sessionInfoRef = useRef(sessionInfo);
   sessionInfoRef.current = sessionInfo;
   const stateRefsForCapture = useRef({
-    isLoading, error, lastFailedMessage, lastFailedRequest, streamingContent,
-    thinkingContent, isThinking, progressEvents, suggestions, extractedMemories, pendingApproval,
+    isLoading,
+    error,
+    lastFailedMessage,
+    lastFailedRequest,
+    streamingContent,
+    thinkingContent,
+    isThinking,
+    progressEvents,
+    suggestions,
+    extractedMemories,
+    pendingApproval,
   });
   stateRefsForCapture.current = {
-    isLoading, error, lastFailedMessage, lastFailedRequest, streamingContent,
-    thinkingContent, isThinking, progressEvents, suggestions, extractedMemories, pendingApproval,
+    isLoading,
+    error,
+    lastFailedMessage,
+    lastFailedRequest,
+    streamingContent,
+    thinkingContent,
+    isThinking,
+    progressEvents,
+    suggestions,
+    extractedMemories,
+    pendingApproval,
   };
 
   const cancelRequest = useCallback(() => {
@@ -156,308 +187,342 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setExtractedMemories((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
-  const resolveApproval = useCallback((approved: boolean) => {
-    const approval = pendingApproval;
-    if (!approval) return;
-    setPendingApproval(null);
-    ignoreError(
-      executionPermissionsApi.resolveApproval(approval.approvalId, approved),
-      'resolveApproval:respond'
-    );
-  }, [pendingApproval]);
-
-  const sendMessage = useCallback(async (
-    content: string,
-    directToolsOrRetry?: string[] | boolean,
-    isRetryOrAttachments?: boolean | MessageAttachment[],
-    retryAttachments?: MessageAttachment[]
-  ) => {
-    const directTools = Array.isArray(directToolsOrRetry) ? directToolsOrRetry : undefined;
-    const isRetry =
-      typeof directToolsOrRetry === 'boolean'
-        ? directToolsOrRetry
-        : typeof isRetryOrAttachments === 'boolean'
-          ? isRetryOrAttachments
-          : false;
-    const imageAttachments = Array.isArray(isRetryOrAttachments)
-      ? isRetryOrAttachments
-      : retryAttachments;
-    if (abortControllerRef.current) abortControllerRef.current.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    const gen = streamGenRef.current;
-    const isCurrentStream = () => streamGenRef.current === gen;
-    for (const mem of extractedMemoriesRef.current) {
+  const resolveApproval = useCallback(
+    (approved: boolean) => {
+      const approval = pendingApproval;
+      if (!approval) return;
+      setPendingApproval(null);
       ignoreError(
-        memoriesApi.create({
-          type: mem.type,
-          content: mem.content,
-          source: 'conversation',
-          importance: mem.importance ?? 0.7,
-        }),
-        'memoriesApi.create'
+        executionPermissionsApi.resolveApproval(approval.approvalId, approved),
+        'resolveApproval:respond'
       );
-    }
-    if (!sessionIdRef.current) setSessionId(crypto.randomUUID());
-    setError(null);
-    setIsLoading(true);
-    setStreamingContent('');
-    setThinkingContent('');
-    setProgressEvents([]);
-    setSuggestions([]);
-    setExtractedMemories([]);
-    let currentMessages: Message[] = [];
-    setMessages((prev) => {
-      currentMessages = prev;
-      if (isRetry && prev.length > 0 && prev[prev.length - 1]!.isError) return prev.slice(0, -1);
-      if (!isRetry) {
-        const userMessage: Message = {
-          id: crypto.randomUUID(), role: 'user', content, timestamp: new Date().toISOString(),
-          ...(imageAttachments?.length && { attachments: imageAttachments }),
-        };
-        return [...prev, userMessage];
-      }
-      return prev;
-    });
-    if (!isRetry) {
-      const curId = sessionIdRef.current;
-      if (curId) {
-        window.dispatchEvent(
-          new CustomEvent('chat:optimistic-entry', {
-            detail: { id: curId, title: content.slice(0, 80) },
-          })
+    },
+    [pendingApproval]
+  );
+
+  const sendMessage = useCallback(
+    async (
+      content: string,
+      directToolsOrRetry?: string[] | boolean,
+      isRetryOrAttachments?: boolean | MessageAttachment[],
+      retryAttachments?: MessageAttachment[]
+    ) => {
+      const directTools = Array.isArray(directToolsOrRetry) ? directToolsOrRetry : undefined;
+      const isRetry =
+        typeof directToolsOrRetry === 'boolean'
+          ? directToolsOrRetry
+          : typeof isRetryOrAttachments === 'boolean'
+            ? isRetryOrAttachments
+            : false;
+      const imageAttachments = Array.isArray(isRetryOrAttachments)
+        ? isRetryOrAttachments
+        : retryAttachments;
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const gen = streamGenRef.current;
+      const isCurrentStream = () => streamGenRef.current === gen;
+      for (const mem of extractedMemoriesRef.current) {
+        ignoreError(
+          memoriesApi.create({
+            type: mem.type,
+            content: mem.content,
+            source: 'conversation',
+            importance: mem.importance ?? 0.7,
+          }),
+          'memoriesApi.create'
         );
       }
-    }
-    let interruptedContent = '';
-    try {
-      const chatHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      const providerDisplayName = (() => {
-        try {
-          const names = JSON.parse(localStorage.getItem('ownpilot-provider-names') ?? '{}');
-          return (names[provider] ?? provider) as string;
-        } catch { return provider; }
-      })();
-      const bridgeName = [provider, providerDisplayName].find((n) => n.startsWith('bridge-'));
-      if (bridgeName) chatHeaders['X-Runtime'] = bridgeName.replace('bridge-', '');
-      let currentSessionId = sessionIdRef.current;
-      if (!currentSessionId) {
-        currentSessionId = crypto.randomUUID();
-        setSessionId(currentSessionId);
-      }
-      const response = await fetch(`${import.meta.env.VITE_API_BASE || ''}/api/v1/chat`, {
-        method: 'POST',
-        headers: chatHeaders,
-        credentials: import.meta.env.VITE_API_BASE ? 'include' : 'same-origin',
-        body: JSON.stringify({
-          message: content, provider, model, stream: true, conversationId: currentSessionId,
-          ...(agentId && { agentId }),
-          ...(workspaceId && { workspaceId }),
-          ...(directTools?.length && { directTools }),
-          ...(thinkingConfig && { thinking: thinkingConfig }),
-          ...(imageAttachments?.length && {
-            attachments: imageAttachments.map((a) => ({
-              type: a.type,
-              data: a.data,
-              mimeType: a.mimeType,
-              filename: a.filename,
-            })),
-          }),
-          ...(currentMessages.length === 0 && !isRetry && { includeToolList: true }),
-          historyLength: currentMessages.filter((m) => !m.isError).length,
-          ...(() => {
-            try {
-              const raw = localStorage.getItem('ownpilot_maxToolCalls');
-              if (raw !== null) {
-                const n = parseInt(raw, 10);
-                if (!isNaN(n) && n >= 0 && n !== 200) return { maxToolCalls: n };
-              }
-            } catch { /* */ }
-            return {};
-          })(),
-        }),
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        if (response.status === 401) dispatchSessionChanged(false);
-        throw new Error(errorData.error?.message || `HTTP error ${response.status}`);
-      }
-      const contentType = response.headers.get('content-type');
-      if (contentType?.includes('text/event-stream')) {
-        const reader = response.body?.getReader();
-        if (!reader) throw new Error('No response body');
-        const decoder = new TextDecoder();
-        let accumulatedContent = '';
-        let accumulatedThinking = '';
-        let buffer = '';
-        let finalResponse: ChatResponse | null = null;
-        let routingData: TraceInfo['routing'] | undefined;
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (controller.signal.aborted) break;
-            if (!isCurrentStream()) continue;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-            for (const line of lines) {
-              const event = parseSSELine(line);
-              switch (event.kind) {
-                case 'approval':
-                  setPendingApproval({
-                    approvalId: event.data.approvalId, category: event.data.category,
-                    description: event.data.description, code: event.data.code,
-                    riskAnalysis: event.data.riskAnalysis as ApprovalRequest['riskAnalysis'],
-                  });
-                  break;
-                case 'progress': {
-                  const progressEvent = parseProgressEvent(event.data);
-                  if (progressEvent) setProgressEvents((prev) => [...prev, progressEvent]);
-                  break;
-                }
-                case 'delta':
-                  if (event.data.thinkingDelta) {
-                    accumulatedThinking += event.data.thinkingDelta;
-                    setThinkingContent(accumulatedThinking);
-                    setIsThinking(true);
-                  }
-                  if (event.data.delta) {
-                    accumulatedContent += event.data.delta;
-                    interruptedContent = accumulatedContent;
-                    setStreamingContent(accumulatedContent);
-                    if (isThinking) setIsThinking(false);
-                  }
-                  if (!event.data.thinkingDelta && !event.data.delta) {
-                    setIsThinking(!!event.data.thinking);
-                  }
-                  if (event.data.done) {
-                    finalResponse = {
-                      id: event.data.id, conversationId: event.data.conversationId ?? '',
-                      message: accumulatedContent, response: accumulatedContent, model: model,
-                      toolCalls: event.data.toolCalls as ChatResponse['toolCalls'],
-                      usage: event.data.usage as ChatResponse['usage'],
-                      finishReason: event.data.finishReason,
-                      trace: event.data.trace as ChatResponse['trace'],
-                      session: event.data.session as ChatResponse['session'],
-                      suggestions: event.data.suggestions as ChatResponse['suggestions'],
-                      memories: event.data.memories as ChatResponse['memories'],
-                      thinkingContent: event.data.thinkingContent,
-                    };
-                    if (event.data.session) {
-                      const s = event.data.session as SessionInfo;
-                      const usage = event.data.usage as { cachedTokens?: number } | undefined;
-                      setSessionId(s.sessionId);
-                      applySessionInfo(
-                        usage?.cachedTokens != null ? { ...s, cachedTokens: usage.cachedTokens } : s
-                      );
-                    }
-                  }
-                  break;
-                case 'routing':
-                  routingData = event.data;
-                  break;
-                case 'error':
-                  throw new Error(event.message);
-              }
-            }
-          }
-        } finally {
-          ignoreError(reader.cancel(), 'reader.cancel');
+      if (!sessionIdRef.current) setSessionId(crypto.randomUUID());
+      setError(null);
+      setIsLoading(true);
+      setStreamingContent('');
+      setThinkingContent('');
+      setProgressEvents([]);
+      setSuggestions([]);
+      setExtractedMemories([]);
+      let currentMessages: Message[] = [];
+      setMessages((prev) => {
+        currentMessages = prev;
+        if (isRetry && prev.length > 0 && prev[prev.length - 1]!.isError) return prev.slice(0, -1);
+        if (!isRetry) {
+          const userMessage: Message = {
+            id: crypto.randomUUID(),
+            role: 'user',
+            content,
+            timestamp: new Date().toISOString(),
+            ...(imageAttachments?.length && { attachments: imageAttachments }),
+          };
+          return [...prev, userMessage];
         }
-        if (controller.signal.aborted) return;
-        if (!isCurrentStream()) return;
-        // EOF is not proof of success: the gateway must send a terminal done
-        // event. Previously a dropped/rejected provider stream could end with
-        // no done event and the UI would silently append an empty assistant turn.
-        if (!finalResponse) {
-          throw new Error(
-            accumulatedContent.trim()
-              ? 'The response stream was interrupted before completion. Your partial answer is shown below; please retry.'
-              : 'The connection ended before Grok returned a response. Please retry.'
+        return prev;
+      });
+      if (!isRetry) {
+        const curId = sessionIdRef.current;
+        if (curId) {
+          window.dispatchEvent(
+            new CustomEvent('chat:optimistic-entry', {
+              detail: { id: curId, title: content.slice(0, 80) },
+            })
           );
         }
-        setLastFailedMessage(null);
-        setLastFailedRequest(null);
-        setStreamingContent('');
-        setThinkingContent('');
-        setProgressEvents([]);
-        setIsThinking(false);
-        const finalThinking =
-          ((finalResponse as unknown as Record<string, unknown> | null)?.thinkingContent as
-            | string
-            | undefined) ||
-          accumulatedThinking ||
-          undefined;
-        const trace = finalResponse?.trace
-          ? routingData
-            ? { ...finalResponse.trace, routing: routingData }
-            : finalResponse.trace
-          : undefined;
-        const assistantMessage: Message = {
-          id: crypto.randomUUID(), role: 'assistant',
-          content: stripChatInternalTags(accumulatedContent || finalResponse?.response || ''),
-          timestamp: new Date().toISOString(), toolCalls: finalResponse?.toolCalls,
-          provider, model: finalResponse?.model ?? model, trace,
-          ...(finalThinking && { thinkingContent: finalThinking }),
-        };
-        setMessages((prev) => [...prev, assistantMessage]);
-        if (finalResponse?.suggestions?.length) setSuggestions(finalResponse.suggestions);
-        if (finalResponse?.memories?.length) setExtractedMemories(finalResponse.memories);
-      } else {
-        const data: ApiResponse<ChatResponse> = await response.json();
+      }
+      let interruptedContent = '';
+      try {
+        const chatHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        const providerDisplayName = (() => {
+          try {
+            const names = JSON.parse(localStorage.getItem('ownpilot-provider-names') ?? '{}');
+            return (names[provider] ?? provider) as string;
+          } catch {
+            return provider;
+          }
+        })();
+        const bridgeName = [provider, providerDisplayName].find((n) => n.startsWith('bridge-'));
+        if (bridgeName) chatHeaders['X-Runtime'] = bridgeName.replace('bridge-', '');
+        let currentSessionId = sessionIdRef.current;
+        if (!currentSessionId) {
+          currentSessionId = crypto.randomUUID();
+          setSessionId(currentSessionId);
+        }
+        const response = await fetch(`${import.meta.env.VITE_API_BASE || ''}/api/v1/chat`, {
+          method: 'POST',
+          headers: chatHeaders,
+          credentials: import.meta.env.VITE_API_BASE ? 'include' : 'same-origin',
+          body: JSON.stringify({
+            message: content,
+            provider,
+            model,
+            stream: true,
+            conversationId: currentSessionId,
+            ...(agentId && { agentId }),
+            ...(workspaceId && { workspaceId }),
+            ...(directTools?.length && { directTools }),
+            ...(thinkingConfig && { thinking: thinkingConfig }),
+            ...(imageAttachments?.length && {
+              attachments: imageAttachments.map((a) => ({
+                type: a.type,
+                data: a.data,
+                mimeType: a.mimeType,
+                filename: a.filename,
+              })),
+            }),
+            ...(currentMessages.length === 0 && !isRetry && { includeToolList: true }),
+            historyLength: currentMessages.filter((m) => !m.isError).length,
+            ...(() => {
+              try {
+                const raw = localStorage.getItem('ownpilot_maxToolCalls');
+                if (raw !== null) {
+                  const n = parseInt(raw, 10);
+                  if (!isNaN(n) && n >= 0 && n !== 200) return { maxToolCalls: n };
+                }
+              } catch {
+                /* */
+              }
+              return {};
+            })(),
+          }),
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          if (response.status === 401) dispatchSessionChanged(false);
+          throw new Error(errorData.error?.message || `HTTP error ${response.status}`);
+        }
+        const contentType = response.headers.get('content-type');
+        if (contentType?.includes('text/event-stream')) {
+          const reader = response.body?.getReader();
+          if (!reader) throw new Error('No response body');
+          const decoder = new TextDecoder();
+          let accumulatedContent = '';
+          let accumulatedThinking = '';
+          let buffer = '';
+          let finalResponse: ChatResponse | null = null;
+          let routingData: TraceInfo['routing'] | undefined;
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (controller.signal.aborted) break;
+              if (!isCurrentStream()) continue;
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split('\n');
+              buffer = lines.pop() || '';
+              for (const line of lines) {
+                const event = parseSSELine(line);
+                switch (event.kind) {
+                  case 'approval':
+                    setPendingApproval({
+                      approvalId: event.data.approvalId,
+                      category: event.data.category,
+                      description: event.data.description,
+                      code: event.data.code,
+                      riskAnalysis: event.data.riskAnalysis as ApprovalRequest['riskAnalysis'],
+                    });
+                    break;
+                  case 'progress': {
+                    const progressEvent = parseProgressEvent(event.data);
+                    if (progressEvent) setProgressEvents((prev) => [...prev, progressEvent]);
+                    break;
+                  }
+                  case 'delta':
+                    if (event.data.thinkingDelta) {
+                      accumulatedThinking += event.data.thinkingDelta;
+                      setThinkingContent(accumulatedThinking);
+                      setIsThinking(true);
+                    }
+                    if (event.data.delta) {
+                      accumulatedContent += event.data.delta;
+                      interruptedContent = accumulatedContent;
+                      setStreamingContent(accumulatedContent);
+                      if (isThinking) setIsThinking(false);
+                    }
+                    if (!event.data.thinkingDelta && !event.data.delta) {
+                      setIsThinking(!!event.data.thinking);
+                    }
+                    if (event.data.done) {
+                      finalResponse = {
+                        id: event.data.id,
+                        conversationId: event.data.conversationId ?? '',
+                        message: accumulatedContent,
+                        response: accumulatedContent,
+                        model: model,
+                        toolCalls: event.data.toolCalls as ChatResponse['toolCalls'],
+                        usage: event.data.usage as ChatResponse['usage'],
+                        finishReason: event.data.finishReason,
+                        trace: event.data.trace as ChatResponse['trace'],
+                        session: event.data.session as ChatResponse['session'],
+                        suggestions: event.data.suggestions as ChatResponse['suggestions'],
+                        memories: event.data.memories as ChatResponse['memories'],
+                        thinkingContent: event.data.thinkingContent,
+                      };
+                      if (event.data.session) {
+                        const s = event.data.session as SessionInfo;
+                        const usage = event.data.usage as { cachedTokens?: number } | undefined;
+                        setSessionId(s.sessionId);
+                        applySessionInfo(
+                          usage?.cachedTokens != null
+                            ? { ...s, cachedTokens: usage.cachedTokens }
+                            : s
+                        );
+                      }
+                    }
+                    break;
+                  case 'routing':
+                    routingData = event.data;
+                    break;
+                  case 'error':
+                    throw new Error(event.message);
+                }
+              }
+            }
+          } finally {
+            ignoreError(reader.cancel(), 'reader.cancel');
+          }
+          if (controller.signal.aborted) return;
+          if (!isCurrentStream()) return;
+          // EOF is not proof of success: the gateway must send a terminal done
+          // event. Previously a dropped/rejected provider stream could end with
+          // no done event and the UI would silently append an empty assistant turn.
+          if (!finalResponse) {
+            throw new Error(
+              accumulatedContent.trim()
+                ? 'The response stream was interrupted before completion. Your partial answer is shown below; please retry.'
+                : 'The connection ended before Grok returned a response. Please retry.'
+            );
+          }
+          setLastFailedMessage(null);
+          setLastFailedRequest(null);
+          setStreamingContent('');
+          setThinkingContent('');
+          setProgressEvents([]);
+          setIsThinking(false);
+          const finalThinking =
+            ((finalResponse as unknown as Record<string, unknown> | null)?.thinkingContent as
+              string | undefined) ||
+            accumulatedThinking ||
+            undefined;
+          const trace = finalResponse?.trace
+            ? routingData
+              ? { ...finalResponse.trace, routing: routingData }
+              : finalResponse.trace
+            : undefined;
+          const assistantMessage: Message = {
+            id: crypto.randomUUID(),
+            role: 'assistant',
+            content: stripChatInternalTags(accumulatedContent || finalResponse?.response || ''),
+            timestamp: new Date().toISOString(),
+            toolCalls: finalResponse?.toolCalls,
+            provider,
+            model: finalResponse?.model ?? model,
+            trace,
+            ...(finalThinking && { thinkingContent: finalThinking }),
+          };
+          setMessages((prev) => [...prev, assistantMessage]);
+          if (finalResponse?.suggestions?.length) setSuggestions(finalResponse.suggestions);
+          if (finalResponse?.memories?.length) setExtractedMemories(finalResponse.memories);
+        } else {
+          const data: ApiResponse<ChatResponse> = await response.json();
+          if (controller.signal.aborted || !isCurrentStream()) return;
+          if (!data.success || !data.data) {
+            throw new Error(data.error?.message ?? 'Failed to get response');
+          }
+          setLastFailedMessage(null);
+          setLastFailedRequest(null);
+          const assistantMessage: Message = {
+            id: crypto.randomUUID(),
+            role: 'assistant',
+            content: data.data.response,
+            timestamp: new Date().toISOString(),
+            toolCalls: data.data.toolCalls,
+            provider,
+            model: data.data.model ?? model,
+            trace: data.data.trace,
+          };
+          setMessages((prev) => [...prev, assistantMessage]);
+          if (data.data.session) {
+            setSessionId(data.data.session.sessionId);
+            applySessionInfo(data.data.session);
+          }
+          if (data.data.suggestions?.length) setSuggestions(data.data.suggestions);
+          if (data.data.memories?.length) setExtractedMemories(data.data.memories);
+        }
+      } catch (err) {
         if (controller.signal.aborted || !isCurrentStream()) return;
-        if (!data.success || !data.data) {
-          throw new Error(data.error?.message ?? 'Failed to get response');
-        }
-        setLastFailedMessage(null);
-        setLastFailedRequest(null);
-        const assistantMessage: Message = {
-          id: crypto.randomUUID(), role: 'assistant', content: data.data.response,
-          timestamp: new Date().toISOString(), toolCalls: data.data.toolCalls,
-          provider, model: data.data.model ?? model, trace: data.data.trace,
-        };
-        setMessages((prev) => [...prev, assistantMessage]);
-        if (data.data.session) {
-          setSessionId(data.data.session.sessionId);
-          applySessionInfo(data.data.session);
-        }
-        if (data.data.suggestions?.length) setSuggestions(data.data.suggestions);
-        if (data.data.memories?.length) setExtractedMemories(data.data.memories);
-      }
-    } catch (err) {
-      if (controller.signal.aborted || !isCurrentStream()) return;
-      const errorText = err instanceof Error ? err.message : 'Unknown error';
-      setError(errorText);
-      setLastFailedMessage(content);
-      setLastFailedRequest({
-        content,
-        ...(directTools?.length && { directTools: [...directTools] }),
-        ...(imageAttachments?.length && {
-          imageAttachments: imageAttachments.map((a) => ({ ...a })),
-        }),
-      });
-      setStreamingContent('');
-      setProgressEvents([]);
-      const errorMessage: Message = {
-        id: crypto.randomUUID(), role: 'assistant',
-        content: interruptedContent.trim()
-          ? `${interruptedContent.trim()}\n\n[Response interrupted: ${errorText}]`
-          : `Sorry, I encountered an error: ${errorText}`,
-        timestamp: new Date().toISOString(), isError: true,
-      };
-      setMessages((prev) => [...prev, errorMessage]);
-    } finally {
-      if (abortControllerRef.current === controller) {
-        setIsLoading(false);
+        const errorText = err instanceof Error ? err.message : 'Unknown error';
+        setError(errorText);
+        setLastFailedMessage(content);
+        setLastFailedRequest({
+          content,
+          ...(directTools?.length && { directTools: [...directTools] }),
+          ...(imageAttachments?.length && {
+            imageAttachments: imageAttachments.map((a) => ({ ...a })),
+          }),
+        });
         setStreamingContent('');
         setProgressEvents([]);
-        abortControllerRef.current = null;
+        const errorMessage: Message = {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: interruptedContent.trim()
+            ? `${interruptedContent.trim()}\n\n[Response interrupted: ${errorText}]`
+            : `Sorry, I encountered an error: ${errorText}`,
+          timestamp: new Date().toISOString(),
+          isError: true,
+        };
+        setMessages((prev) => [...prev, errorMessage]);
+      } finally {
+        if (abortControllerRef.current === controller) {
+          setIsLoading(false);
+          setStreamingContent('');
+          setProgressEvents([]);
+          abortControllerRef.current = null;
+        }
       }
-    }
-  }, [provider, model, agentId, workspaceId, thinkingConfig, applySessionInfo]);
+    },
+    [provider, model, agentId, workspaceId, thinkingConfig, applySessionInfo]
+  );
 
   const retryLastMessage = useCallback(async () => {
     const request =
@@ -514,45 +579,50 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setExtractedMemories([]);
   }, []);
 
-  const loadConversation = useCallback((id: string, msgs: Message[]) => {
-    streamGenRef.current++;
-    abortControllerRef.current = null;
-    if (pendingApproval) {
+  const loadConversation = useCallback(
+    (id: string, msgs: Message[]) => {
+      streamGenRef.current++;
+      abortControllerRef.current = null;
+      if (pendingApproval) {
+        ignoreError(
+          executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false),
+          'resolveApproval:abort'
+        );
+      }
+      setMessages(msgs);
+      setIsLoading(false);
+      setError(null);
+      setLastFailedMessage(null);
+      setLastFailedRequest(null);
+      setStreamingContent('');
+      setThinkingContent('');
+      setProgressEvents([]);
+      setIsThinking(false);
+      setSuggestions([]);
+      setExtractedMemories([]);
+      setPendingApproval(null);
+      setSessionId(id);
+      setSessionInfo(null);
+      resetAutoCompactPrompt();
       ignoreError(
-        executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false),
-        'resolveApproval:abort'
+        chatApi.getContextDetail(provider, model).then((r) => {
+          const b = r.breakdown;
+          if (!b) return;
+          const total = (b.systemPromptTokens ?? 0) + (b.messageHistoryTokens ?? 0);
+          const max = b.maxContextTokens ?? 128_000;
+          applySessionInfo({
+            sessionId: id,
+            messageCount: b.messageCount ?? msgs.length,
+            estimatedTokens: total,
+            maxContextTokens: max,
+            contextFillPercent: max > 0 ? Math.min(100, Math.round((total / max) * 100)) : 0,
+          });
+        }),
+        'chatApi.getContextDetail:loadConversation'
       );
-    }
-    setMessages(msgs);
-    setIsLoading(false);
-    setError(null);
-    setLastFailedMessage(null);
-    setLastFailedRequest(null);
-    setStreamingContent('');
-    setThinkingContent('');
-    setProgressEvents([]);
-    setIsThinking(false);
-    setSuggestions([]);
-    setExtractedMemories([]);
-    setPendingApproval(null);
-    setSessionId(id);
-    setSessionInfo(null);
-    resetAutoCompactPrompt();
-    ignoreError(
-      chatApi.getContextDetail(provider, model).then((r) => {
-        const b = r.breakdown;
-        if (!b) return;
-        const total = (b.systemPromptTokens ?? 0) + (b.messageHistoryTokens ?? 0);
-        const max = b.maxContextTokens ?? 128_000;
-        applySessionInfo({
-          sessionId: id, messageCount: b.messageCount ?? msgs.length,
-          estimatedTokens: total, maxContextTokens: max,
-          contextFillPercent: max > 0 ? Math.min(100, Math.round((total / max) * 100)) : 0,
-        });
-      }),
-      'chatApi.getContextDetail:loadConversation'
-    );
-  }, [pendingApproval, provider, model, applySessionInfo, resetAutoCompactPrompt]);
+    },
+    [pendingApproval, provider, model, applySessionInfo, resetAutoCompactPrompt]
+  );
 
   const refreshSessionInfo = useCallback(async () => {
     if (!provider || !model) return;
@@ -564,10 +634,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const max = b.maxContextTokens ?? 128_000;
       applySessionInfo({
         sessionId: sessionIdRef.current ?? 'unknown',
-        messageCount: b.messageCount ?? 0, estimatedTokens: total, maxContextTokens: max,
+        messageCount: b.messageCount ?? 0,
+        estimatedTokens: total,
+        maxContextTokens: max,
         contextFillPercent: max > 0 ? Math.min(100, Math.round((total / max) * 100)) : 0,
       });
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }, [provider, model, applySessionInfo]);
 
   const captureSnapshot = useCallback((): ChatSessionSnapshot => {
@@ -576,8 +650,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       messages: messagesRef.current,
       sessionId: sessionIdRef.current,
       sessionInfo: sessionInfoRef.current,
-      isLoading: s.isLoading, error: s.error, lastFailedMessage: s.lastFailedMessage,
-      lastFailedRequest: s.lastFailedRequest, streamingContent: s.streamingContent,
+      isLoading: s.isLoading,
+      error: s.error,
+      lastFailedMessage: s.lastFailedMessage,
+      lastFailedRequest: s.lastFailedRequest,
+      streamingContent: s.streamingContent,
       thinkingContent: s.thinkingContent,
       isThinking: s.isThinking,
       progressEvents: s.progressEvents,
@@ -639,23 +716,63 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const { activeSessionId, sessionTabs, createSession, switchSession, closeSession } =
     useChatSessions<ChatSessionSnapshot>({
-      capture: captureSnapshot, restore: restoreSnapshot, clear: clearAllState,
-      orphanStream, setSessionId, rejectPendingApproval,
+      capture: captureSnapshot,
+      restore: restoreSnapshot,
+      clear: clearAllState,
+      orphanStream,
+      setSessionId,
+      rejectPendingApproval,
     });
 
   const value: ChatStore = {
-    messages, isLoading, error, lastFailedMessage, lastFailedRequest, provider, model,
-    agentId, workspaceId, streamingContent, progressEvents, suggestions, extractedMemories,
-    pendingApproval, sessionId, sessionInfo, isThinking, thinkingContent, thinkingConfig,
-    isCompacting, autoCompactPrompt, setProvider, setModel, setAgentId, setWorkspaceId,
-    sendMessage, retryLastMessage, clearMessages, truncateFromMessage, loadConversation,
-    cancelRequest, clearSuggestions, acceptMemory, rejectMemory, resolveApproval,
-    setThinkingConfig, compactSession, refreshSessionInfo, dismissAutoCompactPrompt,
+    messages,
+    isLoading,
+    error,
+    lastFailedMessage,
+    lastFailedRequest,
+    provider,
+    model,
+    agentId,
+    workspaceId,
+    streamingContent,
+    progressEvents,
+    suggestions,
+    extractedMemories,
+    pendingApproval,
+    sessionId,
+    sessionInfo,
+    isThinking,
+    thinkingContent,
+    thinkingConfig,
+    isCompacting,
+    autoCompactPrompt,
+    setProvider,
+    setModel,
+    setAgentId,
+    setWorkspaceId,
+    sendMessage,
+    retryLastMessage,
+    clearMessages,
+    truncateFromMessage,
+    loadConversation,
+    cancelRequest,
+    clearSuggestions,
+    acceptMemory,
+    rejectMemory,
+    resolveApproval,
+    setThinkingConfig,
+    compactSession,
+    refreshSessionInfo,
+    dismissAutoCompactPrompt,
     disableAutoCompactPrompt,
     autoCompactDisabled,
     lastCompactionSummary,
     clearLastCompactionSummary,
-    activeSessionId, sessionTabs, createSession, switchSession, closeSession,
+    activeSessionId,
+    sessionTabs,
+    createSession,
+    switchSession,
+    closeSession,
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
