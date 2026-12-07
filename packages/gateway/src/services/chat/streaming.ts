@@ -761,10 +761,8 @@ export async function processStreamingViaBus(
       },
     });
   } catch (error) {
-    // A rejected MessageBus/provider call previously closed the SSE response
-    // without a terminal event. The browser then treated EOF as success and
-    // rendered an empty assistant message. Always terminate with an explicit
-    // error event so the client can show a retryable failure.
+    // Convert rejected MessageBus/provider calls into terminal SSE errors.
+    // Never leave the browser to interpret a prematurely closed stream as success.
     const message = error instanceof Error ? error.message : String(error);
     try {
       await sseStream.writeSSE({
