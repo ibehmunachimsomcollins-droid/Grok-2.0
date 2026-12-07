@@ -809,10 +809,9 @@ export async function processStreamingViaBus(
     // Never silently turn a failed/empty model completion into a blank bubble.
     await sseStream.writeSSE({
       data: JSON.stringify({
-        error:
-          result.response.metadata.error
-            ? `The model request failed: ${String(result.response.metadata.error)}`
-            : 'The model completed without returning any text. Check the provider response and model availability, then retry.',
+        error: result.response.metadata.error
+          ? `The model request failed: ${String(result.response.metadata.error)}`
+          : 'The model completed without returning any text. Check the provider response and model availability, then retry.',
       }),
       event: 'error',
     });
