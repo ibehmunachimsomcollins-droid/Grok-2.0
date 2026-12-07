@@ -341,7 +341,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setThinkingContent('');
         setProgressEvents([]);
         setIsThinking(false);
-        const finalThinking = ((finalResponse as Record<string, unknown> | null)?.thinkingContent as string | undefined) || accumulatedThinking || undefined;
+        const finalThinking = ((finalResponse as unknown as Record<string, unknown> | null)?.thinkingContent as string | undefined) || accumulatedThinking || undefined;
         const trace = finalResponse?.trace ? (routingData ? { ...finalResponse.trace, routing: routingData } : finalResponse.trace) : undefined;
         const assistantMessage: Message = {
           id: crypto.randomUUID(), role: 'assistant',
