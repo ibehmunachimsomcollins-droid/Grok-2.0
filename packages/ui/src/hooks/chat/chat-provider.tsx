@@ -194,6 +194,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         window.dispatchEvent(new CustomEvent('chat:optimistic-entry', { detail: { id: curId, title: content.slice(0, 80) } }));
       }
     }
+    let interruptedContent = '';
     try {
       const chatHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       const providerDisplayName = (() => {
@@ -285,6 +286,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                   }
                   if (event.data.delta) {
                     accumulatedContent += event.data.delta;
+                    interruptedContent = accumulatedContent;
                     setStreamingContent(accumulatedContent);
                     if (isThinking) setIsThinking(false);
                   }
@@ -323,6 +325,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
         if (controller.signal.aborted) return;
         if (!isCurrentStream()) return;
+        // EOF is not proof of success: the gateway must send a terminal done
+        // event. Previously a dropped/rejected provider stream could end with
+        // no done event and the UI would silently append an empty assistant turn.
+        if (!finalResponse) {
+          throw new Error(
+            accumulatedContent.trim()
+              ? 'The response stream was interrupted before completion. Your partial answer is shown below; please retry.'
+              : 'The connection ended before Grok returned a response. Please retry.'
+          );
+        }
         setLastFailedMessage(null);
         setLastFailedRequest(null);
         setStreamingContent('');
@@ -374,7 +386,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setProgressEvents([]);
       const errorMessage: Message = {
         id: crypto.randomUUID(), role: 'assistant',
-        content: `Sorry, I encountered an error: ${errorText}`,
+        content: interruptedContent.trim()
+          ? `${interruptedContent.trim()}\n\n[Response interrupted: ${errorText}]`
+          : `Sorry, I encountered an error: ${errorText}`,
         timestamp: new Date().toISOString(), isError: true,
       };
       setMessages((prev) => [...prev, errorMessage]);
