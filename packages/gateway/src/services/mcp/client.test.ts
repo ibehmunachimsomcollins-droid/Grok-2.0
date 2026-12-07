@@ -179,10 +179,9 @@ describe('McpClientService', () => {
 
       const { SSEClientTransport } = await import('@modelcontextprotocol/sdk/client/sse.js');
       expect(mockStreamableHttpTransport).toHaveBeenCalledTimes(1);
-      expect(SSEClientTransport).toHaveBeenCalledWith(
-        new URL('https://example.com/mcp'),
-        { requestInit: { headers: { Authorization: 'Bearer provider-token' } } }
-      );
+      expect(SSEClientTransport).toHaveBeenCalledWith(new URL('https://example.com/mcp'), {
+        requestInit: { headers: { Authorization: 'Bearer provider-token' } },
+      });
       expect(mockClient.connect).toHaveBeenCalledTimes(2);
       expect(mcpClientService.isConnected(server.name)).toBe(true);
     });

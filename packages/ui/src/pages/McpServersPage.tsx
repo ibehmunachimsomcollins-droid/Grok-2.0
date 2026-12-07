@@ -281,8 +281,8 @@ function ServerFormDialog({
               <p className="mt-1 text-xs text-text-muted dark:text-dark-text-muted">
                 Enter the provider's API key or personal access token here. For example, Render
                 requires a Render API key and Supabase supports a personal access token. The
-                endpoint alone does not authenticate protected servers. Interactive OAuth sign-in
-                is not yet supported; use a provider-issued bearer token or custom headers.
+                endpoint alone does not authenticate protected servers. Interactive OAuth sign-in is
+                not yet supported; use a provider-issued bearer token or custom headers.
               </p>
             </div>
             <details>

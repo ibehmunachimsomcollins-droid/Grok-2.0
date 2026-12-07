@@ -111,9 +111,7 @@ class McpClientService implements IMcpClientService {
           await fallbackClient.connect(fallbackTransport);
           transport = fallbackTransport;
           client = fallbackClient;
-          log.info(
-            `MCP server "${server.displayName}" connected using legacy HTTP+SSE fallback`
-          );
+          log.info(`MCP server "${server.displayName}" connected using legacy HTTP+SSE fallback`);
         } catch (fallbackError) {
           try {
             await fallbackTransport.close?.();
