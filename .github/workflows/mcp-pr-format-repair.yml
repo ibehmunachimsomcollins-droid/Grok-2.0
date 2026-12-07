@@ -1,0 +1,33 @@
+name: Temporary MCP PR formatting repair
+
+on:
+  push:
+    branches:
+      - fix/mcp-remote-connection-compat
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/mcp-remote-connection-compat
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm exec prettier --write packages/gateway/src/services/mcp/client.ts packages/gateway/src/services/mcp/client.test.ts packages/ui/src/pages/McpServersPage.tsx packages/ui/src/hooks/chat/chat-provider.tsx
+      - name: Commit formatting
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/gateway/src/services/mcp/client.ts packages/gateway/src/services/mcp/client.test.ts packages/ui/src/pages/McpServersPage.tsx packages/ui/src/hooks/chat/chat-provider.tsx
+          git diff --cached --quiet || git commit -m "Format MCP integration changes"
+          git push

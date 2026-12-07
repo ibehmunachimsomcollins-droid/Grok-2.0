@@ -164,6 +164,44 @@ describe('McpClientService', () => {
       expect(mockStreamableHttpTransport).toHaveBeenCalledTimes(1);
       expect(mockStdioClientTransport).not.toHaveBeenCalled();
     });
+    it('falls back to legacy SSE when Streamable HTTP is not supported at the endpoint', async () => {
+      const server = makeServer({
+        transport: 'streamable-http',
+        command: undefined,
+        url: 'https://example.com/mcp',
+        headers: { Authorization: 'Bearer provider-token' },
+      });
+      mockClient.connect
+        .mockRejectedValueOnce(new Error('Error POSTing to endpoint: 405 Method Not Allowed'))
+        .mockResolvedValueOnce(undefined);
+
+      await mcpClientService.connect(server);
+
+      const { SSEClientTransport } = await import('@modelcontextprotocol/sdk/client/sse.js');
+      expect(mockStreamableHttpTransport).toHaveBeenCalledTimes(1);
+      expect(SSEClientTransport).toHaveBeenCalledWith(new URL('https://example.com/mcp'), {
+        requestInit: { headers: { Authorization: 'Bearer provider-token' } },
+      });
+      expect(mockClient.connect).toHaveBeenCalledTimes(2);
+      expect(mcpClientService.isConnected(server.name)).toBe(true);
+    });
+
+    it('does not fall back to SSE for authentication failures', async () => {
+      const server = makeServer({
+        transport: 'streamable-http',
+        command: undefined,
+        url: 'https://example.com/mcp',
+      });
+      mockClient.connect.mockRejectedValueOnce(
+        new Error('Error POSTing to endpoint: 401 Unauthorized')
+      );
+
+      await expect(mcpClientService.connect(server)).rejects.toThrow('401 Unauthorized');
+
+      const { SSEClientTransport } = await import('@modelcontextprotocol/sdk/client/sse.js');
+      expect(SSEClientTransport).not.toHaveBeenCalled();
+      expect(mockClient.connect).toHaveBeenCalledTimes(1);
+    });
 
     it('returns empty array when server has no tools', async () => {
       mockClient.listTools.mockResolvedValue({ tools: [] });
