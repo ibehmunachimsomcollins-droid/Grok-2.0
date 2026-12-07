@@ -73,7 +73,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [streamingContent, setStreamingContent] = useState('');
   const [progressEvents, setProgressEvents] = useState<ProgressEvent[]>([]);
   const [suggestions, setSuggestions] = useState<Array<{ title: string; detail: string }>>([]);
-  const [extractedMemories, setExtractedMemories] = useState<Array<{ type: string; content: string; importance?: number }>>([]);
+  const [extractedMemories, setExtractedMemories] = useState<
+    Array<{ type: string; content: string; importance?: number }>
+  >([]);
   const [pendingApproval, setPendingApproval] = useState<ApprovalRequest | null>(null);
   const [sessionId, setSessionIdState] = useState<string | null>(() => crypto.randomUUID());
   const sessionIdRef = useRef<string | null>(null);
@@ -120,7 +122,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setProgressEvents([]);
     }
     if (pendingApproval) {
-      ignoreError(executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false), 'resolveApproval:reset');
+      ignoreError(
+        executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false),
+        'resolveApproval:reset'
+      );
       setPendingApproval(null);
     }
   }, [pendingApproval]);
@@ -133,7 +138,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setExtractedMemories((prev) => {
       const mem = prev[index];
       if (mem) {
-        ignoreError(memoriesApi.create({ type: mem.type, content: mem.content, source: 'conversation', importance: mem.importance ?? 0.7 }), 'memoriesApi.create');
+        ignoreError(
+          memoriesApi.create({
+            type: mem.type,
+            content: mem.content,
+            source: 'conversation',
+            importance: mem.importance ?? 0.7,
+          }),
+          'memoriesApi.create'
+        );
       }
       return prev.filter((_, i) => i !== index);
     });
@@ -147,7 +160,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const approval = pendingApproval;
     if (!approval) return;
     setPendingApproval(null);
-    ignoreError(executionPermissionsApi.resolveApproval(approval.approvalId, approved), 'resolveApproval:respond');
+    ignoreError(
+      executionPermissionsApi.resolveApproval(approval.approvalId, approved),
+      'resolveApproval:respond'
+    );
   }, [pendingApproval]);
 
   const sendMessage = useCallback(async (
@@ -157,15 +173,30 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     retryAttachments?: MessageAttachment[]
   ) => {
     const directTools = Array.isArray(directToolsOrRetry) ? directToolsOrRetry : undefined;
-    const isRetry = typeof directToolsOrRetry === 'boolean' ? directToolsOrRetry : typeof isRetryOrAttachments === 'boolean' ? isRetryOrAttachments : false;
-    const imageAttachments = Array.isArray(isRetryOrAttachments) ? isRetryOrAttachments : retryAttachments;
+    const isRetry =
+      typeof directToolsOrRetry === 'boolean'
+        ? directToolsOrRetry
+        : typeof isRetryOrAttachments === 'boolean'
+          ? isRetryOrAttachments
+          : false;
+    const imageAttachments = Array.isArray(isRetryOrAttachments)
+      ? isRetryOrAttachments
+      : retryAttachments;
     if (abortControllerRef.current) abortControllerRef.current.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
     const gen = streamGenRef.current;
     const isCurrentStream = () => streamGenRef.current === gen;
     for (const mem of extractedMemoriesRef.current) {
-      ignoreError(memoriesApi.create({ type: mem.type, content: mem.content, source: 'conversation', importance: mem.importance ?? 0.7 }), 'memoriesApi.create');
+      ignoreError(
+        memoriesApi.create({
+          type: mem.type,
+          content: mem.content,
+          source: 'conversation',
+          importance: mem.importance ?? 0.7,
+        }),
+        'memoriesApi.create'
+      );
     }
     if (!sessionIdRef.current) setSessionId(crypto.randomUUID());
     setError(null);
@@ -191,7 +222,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (!isRetry) {
       const curId = sessionIdRef.current;
       if (curId) {
-        window.dispatchEvent(new CustomEvent('chat:optimistic-entry', { detail: { id: curId, title: content.slice(0, 80) } }));
+        window.dispatchEvent(
+          new CustomEvent('chat:optimistic-entry', {
+            detail: { id: curId, title: content.slice(0, 80) },
+          })
+        );
       }
     }
     let interruptedContent = '';
@@ -221,7 +256,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           ...(directTools?.length && { directTools }),
           ...(thinkingConfig && { thinking: thinkingConfig }),
           ...(imageAttachments?.length && {
-            attachments: imageAttachments.map((a) => ({ type: a.type, data: a.data, mimeType: a.mimeType, filename: a.filename })),
+            attachments: imageAttachments.map((a) => ({
+              type: a.type,
+              data: a.data,
+              mimeType: a.mimeType,
+              filename: a.filename,
+            })),
           }),
           ...(currentMessages.length === 0 && !isRetry && { includeToolList: true }),
           historyLength: currentMessages.filter((m) => !m.isError).length,
@@ -290,7 +330,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                     setStreamingContent(accumulatedContent);
                     if (isThinking) setIsThinking(false);
                   }
-                  if (!event.data.thinkingDelta && !event.data.delta) setIsThinking(!!event.data.thinking);
+                  if (!event.data.thinkingDelta && !event.data.delta) {
+                    setIsThinking(!!event.data.thinking);
+                  }
                   if (event.data.done) {
                     finalResponse = {
                       id: event.data.id, conversationId: event.data.conversationId ?? '',
@@ -308,7 +350,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                       const s = event.data.session as SessionInfo;
                       const usage = event.data.usage as { cachedTokens?: number } | undefined;
                       setSessionId(s.sessionId);
-                      applySessionInfo(usage?.cachedTokens != null ? { ...s, cachedTokens: usage.cachedTokens } : s);
+                      applySessionInfo(
+                        usage?.cachedTokens != null ? { ...s, cachedTokens: usage.cachedTokens } : s
+                      );
                     }
                   }
                   break;
@@ -341,8 +385,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setThinkingContent('');
         setProgressEvents([]);
         setIsThinking(false);
-        const finalThinking = ((finalResponse as unknown as Record<string, unknown> | null)?.thinkingContent as string | undefined) || accumulatedThinking || undefined;
-        const trace = finalResponse?.trace ? (routingData ? { ...finalResponse.trace, routing: routingData } : finalResponse.trace) : undefined;
+        const finalThinking =
+          ((finalResponse as unknown as Record<string, unknown> | null)?.thinkingContent as
+            | string
+            | undefined) ||
+          accumulatedThinking ||
+          undefined;
+        const trace = finalResponse?.trace
+          ? routingData
+            ? { ...finalResponse.trace, routing: routingData }
+            : finalResponse.trace
+          : undefined;
         const assistantMessage: Message = {
           id: crypto.randomUUID(), role: 'assistant',
           content: stripChatInternalTags(accumulatedContent || finalResponse?.response || ''),
@@ -356,7 +409,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       } else {
         const data: ApiResponse<ChatResponse> = await response.json();
         if (controller.signal.aborted || !isCurrentStream()) return;
-        if (!data.success || !data.data) throw new Error(data.error?.message ?? 'Failed to get response');
+        if (!data.success || !data.data) {
+          throw new Error(data.error?.message ?? 'Failed to get response');
+        }
         setLastFailedMessage(null);
         setLastFailedRequest(null);
         const assistantMessage: Message = {
@@ -380,7 +435,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setLastFailedRequest({
         content,
         ...(directTools?.length && { directTools: [...directTools] }),
-        ...(imageAttachments?.length && { imageAttachments: imageAttachments.map((a) => ({ ...a })) }),
+        ...(imageAttachments?.length && {
+          imageAttachments: imageAttachments.map((a) => ({ ...a })),
+        }),
       });
       setStreamingContent('');
       setProgressEvents([]);
@@ -403,7 +460,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [provider, model, agentId, workspaceId, thinkingConfig, applySessionInfo]);
 
   const retryLastMessage = useCallback(async () => {
-    const request = lastFailedRequest ?? (lastFailedMessage ? { content: lastFailedMessage } : null);
+    const request =
+      lastFailedRequest ?? (lastFailedMessage ? { content: lastFailedMessage } : null);
     if (!request) return;
     await sendMessage(request.content, request.directTools, true, request.imageAttachments);
   }, [lastFailedMessage, lastFailedRequest, sendMessage]);
@@ -412,7 +470,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     streamGenRef.current++;
     abortControllerRef.current = null;
     if (pendingApproval) {
-      ignoreError(executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false), 'resolveApproval:cancel');
+      ignoreError(
+        executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false),
+        'resolveApproval:cancel'
+      );
     }
     setMessages([]);
     setIsLoading(false);
@@ -457,7 +518,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     streamGenRef.current++;
     abortControllerRef.current = null;
     if (pendingApproval) {
-      ignoreError(executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false), 'resolveApproval:abort');
+      ignoreError(
+        executionPermissionsApi.resolveApproval(pendingApproval.approvalId, false),
+        'resolveApproval:abort'
+      );
     }
     setMessages(msgs);
     setIsLoading(false);
@@ -509,11 +573,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const captureSnapshot = useCallback((): ChatSessionSnapshot => {
     const s = stateRefsForCapture.current;
     return {
-      messages: messagesRef.current, sessionId: sessionIdRef.current, sessionInfo: sessionInfoRef.current,
+      messages: messagesRef.current,
+      sessionId: sessionIdRef.current,
+      sessionInfo: sessionInfoRef.current,
       isLoading: s.isLoading, error: s.error, lastFailedMessage: s.lastFailedMessage,
       lastFailedRequest: s.lastFailedRequest, streamingContent: s.streamingContent,
-      thinkingContent: s.thinkingContent, isThinking: s.isThinking, progressEvents: s.progressEvents,
-      suggestions: s.suggestions, extractedMemories: s.extractedMemories, pendingApproval: s.pendingApproval,
+      thinkingContent: s.thinkingContent,
+      isThinking: s.isThinking,
+      progressEvents: s.progressEvents,
+      suggestions: s.suggestions,
+      extractedMemories: s.extractedMemories,
+      pendingApproval: s.pendingApproval,
     };
   }, []);
 
@@ -560,7 +630,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const rejectPendingApproval = useCallback(() => {
     const approval = stateRefsForCapture.current.pendingApproval;
     if (approval) {
-      ignoreError(executionPermissionsApi.resolveApproval(approval.approvalId, false), 'resolveApproval:cleanup');
+      ignoreError(
+        executionPermissionsApi.resolveApproval(approval.approvalId, false),
+        'resolveApproval:cleanup'
+      );
     }
   }, []);
 
@@ -578,7 +651,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     sendMessage, retryLastMessage, clearMessages, truncateFromMessage, loadConversation,
     cancelRequest, clearSuggestions, acceptMemory, rejectMemory, resolveApproval,
     setThinkingConfig, compactSession, refreshSessionInfo, dismissAutoCompactPrompt,
-    disableAutoCompactPrompt, autoCompactDisabled, lastCompactionSummary, clearLastCompactionSummary,
+    disableAutoCompactPrompt,
+    autoCompactDisabled,
+    lastCompactionSummary,
+    clearLastCompactionSummary,
     activeSessionId, sessionTabs, createSession, switchSession, closeSession,
   };
 
