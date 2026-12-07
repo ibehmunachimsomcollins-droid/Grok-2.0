@@ -1872,6 +1872,20 @@ describe('processStreamingViaBus', () => {
     expect(mockSaveStreamingChat).not.toHaveBeenCalled();
   });
 
+  it('sends an explicit SSE error when the MessageBus rejects', async () => {
+    const bus = makeBus();
+    bus.process.mockRejectedValueOnce(new Error('upstream connection reset'));
+    const sseStream = makeSSEStream();
+
+    await processStreamingViaBus(bus as never, sseStream, makeParams() as never);
+
+    expect(sseStream.writeSSE).toHaveBeenCalledWith({
+      data: JSON.stringify({ error: 'Chat processing failed: upstream connection reset' }),
+      event: 'error',
+    });
+    expect(mockSaveStreamingChat).not.toHaveBeenCalled();
+  });
+
   it('does NOT save when no assistant content', async () => {
     const bus = makeBus();
     bus.process.mockResolvedValueOnce({
