@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --no-frozen-lockfile
       - run: pnpm exec prettier --write packages/gateway/src/services/mcp/client.ts packages/gateway/src/services/mcp/client.test.ts packages/ui/src/pages/McpServersPage.tsx packages/ui/src/hooks/chat/chat-provider.tsx
       - name: Commit formatting
         run: |
