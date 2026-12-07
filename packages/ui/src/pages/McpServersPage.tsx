@@ -279,8 +279,10 @@ function ServerFormDialog({
                 className="w-full px-3 py-2 text-sm rounded-lg border border-border dark:border-dark-border bg-bg-secondary dark:bg-dark-bg-secondary text-text-primary dark:text-dark-text-primary"
               />
               <p className="mt-1 text-xs text-text-muted dark:text-dark-text-muted">
-                For GitHub, use a fine-grained or classic personal access token. Leave blank for
-                servers that use public access.
+                Enter the provider's API key or personal access token here. For example, Render
+                requires a Render API key and Supabase supports a personal access token. The
+                endpoint alone does not authenticate protected servers. Interactive OAuth sign-in
+                is not yet supported; use a provider-issued bearer token or custom headers.
               </p>
             </div>
             <details>
@@ -656,7 +658,9 @@ function ServerCard({
             {isConnected && server.toolCount > 0 && ` — ${server.toolCount} tools`}
           </div>
           {server.status === 'error' && server.errorMessage && (
-            <div className="text-xs text-error mt-1 truncate">{server.errorMessage}</div>
+            <div className="text-xs text-error mt-1 whitespace-normal break-words" role="status">
+              {server.errorMessage}
+            </div>
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
