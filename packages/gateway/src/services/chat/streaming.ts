@@ -743,21 +743,39 @@ export async function processStreamingViaBus(
   // here — saveStreamingChat (below) is the sole persistence path for web streaming.
   // This prevents the double-write bug: middleware + saveStreamingChat both saving
   // user+assistant messages to the same conversation.
-  const result = await bus.process(normalized, {
-    stream: callbacks,
-    context: {
-      agent,
-      userId,
-      agentId,
-      provider,
-      model,
-      conversationId,
-      directTools: body.directTools,
-      thinking: body.thinking,
-      pageContext: body.pageContext,
-      skipPersistenceMessages: true,
-    },
-  });
+  let result;
+  try {
+    result = await bus.process(normalized, {
+      stream: callbacks,
+      context: {
+        agent,
+        userId,
+        agentId,
+        provider,
+        model,
+        conversationId,
+        directTools: body.directTools,
+        thinking: body.thinking,
+        pageContext: body.pageContext,
+        skipPersistenceMessages: true,
+      },
+    });
+  } catch (error) {
+    // A rejected MessageBus/provider call previously closed the SSE response
+    // without a terminal event. The browser then treated EOF as success and
+    // rendered an empty assistant message. Always terminate with an explicit
+    // error event so the client can show a retryable failure.
+    const message = error instanceof Error ? error.message : String(error);
+    try {
+      await sseStream.writeSSE({
+        data: JSON.stringify({ error: `Chat processing failed: ${message}` }),
+        event: 'error',
+      });
+    } catch {
+      // The client may already have disconnected.
+    }
+    return;
+  }
 
   // Some MessageBus/provider adapters return the completed assistant content
   // but fail to forward one or more stream callbacks. Without this recovery the
@@ -792,7 +810,9 @@ export async function processStreamingViaBus(
     await sseStream.writeSSE({
       data: JSON.stringify({
         error:
-          'The model completed without returning any text. Check the provider response and model availability, then retry.',
+          result.response.metadata.error
+            ? `The model request failed: ${String(result.response.metadata.error)}`
+            : 'The model completed without returning any text. Check the provider response and model availability, then retry.',
       }),
       event: 'error',
     });
