@@ -36,6 +36,23 @@ interface McpConnection {
   serverName: string;
 }
 
+/**
+ * Legacy HTTP+SSE is a compatibility fallback, not an authentication or
+ * connectivity retry. Restrict it to HTTP responses that indicate the
+ * endpoint does not implement the Streamable HTTP POST contract.
+ */
+function isLegacySseFallbackEligible(error: unknown): boolean {
+  const message = getErrorText(error);
+  return (
+    /\\b(?:404|405|406|415|501)\\b/.test(message) ||
+    /method not allowed|unsupported media type|not acceptable|unknown method/i.test(message)
+  );
+}
+
+function getErrorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 // =============================================================================
 // SERVICE
 // =============================================================================
@@ -58,14 +75,56 @@ class McpClientService implements IMcpClientService {
 
     let transport: Transport | undefined;
     try {
-      // Create transport based on type
+      // Create transport based on type. Remote servers may still expose the
+      // legacy HTTP+SSE transport at the same endpoint, so prefer the current
+      // Streamable HTTP transport and fall back only for protocol/method
+      // compatibility responses (never for authentication or network failures).
       transport = await this.createTransport(server);
+      let client = new Client({ name: 'OwnPilot', version: '1.0.0' }, { capabilities: {} });
 
-      // Create MCP client
-      const client = new Client({ name: 'OwnPilot', version: '1.0.0' }, { capabilities: {} });
+      try {
+        await client.connect(transport);
+      } catch (primaryError) {
+        if (
+          server.transport !== 'streamable-http' ||
+          !server.url ||
+          !isLegacySseFallbackEligible(primaryError)
+        ) {
+          throw primaryError;
+        }
 
-      // Connect
-      await client.connect(transport);
+        try {
+          await transport.close?.();
+        } catch {
+          // The failed transport may already be closed.
+        }
+
+        const fallbackTransport = new SSEClientTransport(new URL(server.url), {
+          requestInit: { headers: server.headers },
+        });
+        const fallbackClient = new Client(
+          { name: 'OwnPilot', version: '1.0.0' },
+          { capabilities: {} }
+        );
+
+        try {
+          await fallbackClient.connect(fallbackTransport);
+          transport = fallbackTransport;
+          client = fallbackClient;
+          log.info(
+            `MCP server "${server.displayName}" connected using legacy HTTP+SSE fallback`
+          );
+        } catch (fallbackError) {
+          try {
+            await fallbackTransport.close?.();
+          } catch {
+            // Best-effort cleanup.
+          }
+          throw new Error(
+            `Streamable HTTP connection failed (${getErrorText(primaryError)}); legacy SSE fallback also failed (${getErrorText(fallbackError)})`
+          );
+        }
+      }
 
       // Handle post-connection transport/client errors gracefully
       // Without these, a dying MCP server causes unhandled rejections → process crash
