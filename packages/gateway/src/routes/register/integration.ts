@@ -27,6 +27,7 @@ import {
   notificationRoutes,
   tunnelRoutes,
 } from '../index.js';
+import { mcpOAuthRoutes } from '../mcp-oauth.js';
 
 export function registerIntegrationRoutes(app: Hono): void {
   // Webhooks - mounted outside /api/v1 since external services cannot send API keys.
@@ -45,6 +46,8 @@ export function registerIntegrationRoutes(app: Hono): void {
 
   // MCP (Model Context Protocol — external server connections + tool exposure)
   app.route('/api/v1/mcp', mcpRoutes);
+  // Outbound MCP OAuth (PKCE) — same prefix, does not affect inbound MCP server
+  app.route('/api/v1/mcp', mcpOAuthRoutes);
 
   // Local AI Providers (LM Studio, Ollama, etc.)
   app.route('/api/v1/local-providers', localProvidersRoutes);
@@ -79,6 +82,6 @@ export function registerIntegrationRoutes(app: Hono): void {
   // Notifications (cross-channel notification routing)
   app.route('/api/v1/notifications', notificationRoutes);
 
-  // Tunnel (Cloudflare tunnel for internet exposure)
+  // Tunnel (public URL exposure for webhooks / MCP)
   app.route('/api/v1/tunnel', tunnelRoutes);
 }
