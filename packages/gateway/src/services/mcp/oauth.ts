@@ -162,10 +162,6 @@ async function fetchJson(url: string): Promise<Record<string, unknown> | null> {
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return null;
-    const ct = res.headers.get('content-type') ?? '';
-    if (!ct.includes('json') && !ct.includes('javascript')) {
-      // Still try — some servers omit content-type
-    }
     return (await res.json()) as Record<string, unknown>;
   } catch (err) {
     log.debug(`Discovery fetch failed for ${url}: ${err instanceof Error ? err.message : String(err)}`);
@@ -332,10 +328,18 @@ async function writeTokenSet(
 }
 
 export async function getMcpOAuthTokens(serverId: string): Promise<McpOAuthTokenSet | null> {
-  const repo = getMcpServersRepo();
-  const server = await repo.getById(serverId);
-  if (!server) return null;
-  return readTokenSetFromServer(server);
+  try {
+    const repo = getMcpServersRepo();
+    if (typeof repo.getById !== 'function') return null;
+    const server = await repo.getById(serverId);
+    if (!server) return null;
+    return readTokenSetFromServer(server);
+  } catch (err) {
+    log.debug(
+      `getMcpOAuthTokens failed for ${serverId}: ${err instanceof Error ? err.message : String(err)}`
+    );
+    return null;
+  }
 }
 
 export async function clearMcpOAuthTokens(serverId: string): Promise<void> {
@@ -615,15 +619,24 @@ export async function resolveMcpAccessToken(serverId: string): Promise<string | 
  * Prefers a live OAuth access token; otherwise uses the server's configured
  * headers (API token / custom headers). Existing Authorization header is kept
  * when OAuth is not configured.
+ *
+ * Never throws — connection must still work with header-only auth when the
+ * OAuth store is incomplete or mocked in tests.
  */
 export async function resolveMcpAuthHeaders(
   server: McpServerRecord
 ): Promise<Record<string, string>> {
   const headers = { ...(server.headers ?? {}) };
 
-  const accessToken = await resolveMcpAccessToken(server.id);
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
+  try {
+    const accessToken = await resolveMcpAccessToken(server.id);
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+  } catch (err) {
+    log.debug(
+      `resolveMcpAuthHeaders OAuth lookup failed for ${server.id}: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 
   return headers;
