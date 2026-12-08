@@ -4,6 +4,10 @@
  * Manages connections to external MCP servers.
  * Each server connection registers its tools into the shared ToolRegistry
  * with the `mcp.{serverName}.` namespace prefix.
+ *
+ * Authentication (outbound):
+ *   1. OAuth 2.1 access token (PKCE grant stored encrypted per server+user)
+ *   2. Existing API-token / custom headers from the mcp_servers row
  */
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -16,6 +20,7 @@ import type { IMcpClientService } from '@ownpilot/core/services';
 import { getMcpServersRepo, type McpServerRecord } from '../../db/repositories/mcp-servers.js';
 import { getSharedToolRegistry } from '../tool/executor.js';
 import { getLog } from '../log.js';
+import { resolveMcpAuthHeaders } from './oauth.js';
 
 const log = getLog('McpClient');
 
@@ -98,8 +103,9 @@ class McpClientService implements IMcpClientService {
           // The failed transport may already be closed.
         }
 
+        const authHeaders = await resolveMcpAuthHeaders(server);
         const fallbackTransport = new SSEClientTransport(new URL(server.url), {
-          requestInit: { headers: server.headers },
+          requestInit: { headers: authHeaders },
         });
         const fallbackClient = new Client(
           { name: 'OwnPilot', version: '1.0.0' },
@@ -350,6 +356,10 @@ class McpClientService implements IMcpClientService {
   }
 
   private async createTransport(server: McpServerRecord): Promise<Transport> {
+    // Resolve OAuth Bearer (if any) + configured headers for network transports.
+    const authHeaders =
+      server.transport === 'stdio' ? server.headers : await resolveMcpAuthHeaders(server);
+
     switch (server.transport) {
       case 'stdio': {
         if (!server.command) {
@@ -376,7 +386,7 @@ class McpClientService implements IMcpClientService {
         }
         return new SSEClientTransport(new URL(server.url), {
           requestInit: {
-            headers: server.headers,
+            headers: authHeaders,
           },
         });
       }
@@ -386,7 +396,7 @@ class McpClientService implements IMcpClientService {
         }
         return new StreamableHTTPClientTransport(new URL(server.url), {
           requestInit: {
-            headers: server.headers,
+            headers: authHeaders,
           },
         });
       }
