@@ -82,11 +82,7 @@ const PKCE_TTL_MS = 10 * 60 * 1000;
 const SKEW_MS = 30_000; // refresh 30s before expiry
 
 function base64Url(buf: Buffer): string {
-  return buf
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function generateCodeVerifier(): string {
@@ -175,7 +171,9 @@ export async function discoverMcpOAuth(resourceUrl: string): Promise<McpOAuthDis
       );
     }
     if (Array.isArray(pr.scopes_supported)) {
-      discovery.scopesSupported = pr.scopes_supported.filter((x): x is string => typeof x === 'string');
+      discovery.scopesSupported = pr.scopes_supported.filter(
+        (x): x is string => typeof x === 'string'
+      );
     }
     if (Array.isArray(pr.bearer_methods_supported)) {
       discovery.bearerMethodsSupported = pr.bearer_methods_supported.filter(
@@ -355,7 +353,8 @@ export async function startMcpOAuthFlow(opts: StartMcpOAuthOptions): Promise<Mcp
       ? server.metadata.oauthClientId
       : 'ownpilot-mcp');
 
-  const scopes = opts.scopes ?? discovery.scopesSupported ?? discovery.scopesSupportedAs ?? undefined;
+  const scopes =
+    opts.scopes ?? discovery.scopesSupported ?? discovery.scopesSupportedAs ?? undefined;
 
   const codeVerifier = generateCodeVerifier();
   const codeChallenge = generateCodeChallengeS256(codeVerifier);
@@ -457,7 +456,8 @@ export async function completeMcpOAuthFlow(
     accessToken: json.access_token,
     refreshToken: typeof json.refresh_token === 'string' ? json.refresh_token : undefined,
     tokenType: typeof json.token_type === 'string' ? json.token_type : 'Bearer',
-    expiresAt: typeof json.expires_in === 'number' ? Date.now() + json.expires_in * 1000 : undefined,
+    expiresAt:
+      typeof json.expires_in === 'number' ? Date.now() + json.expires_in * 1000 : undefined,
     scopes:
       typeof json.scope === 'string' ? json.scope.split(/\s+/).filter(Boolean) : pending.scopes,
     clientId: pending.clientId,
@@ -507,8 +507,7 @@ async function refreshTokens(tokens: McpOAuthTokenSet): Promise<McpOAuthTokenSet
 
   return {
     accessToken: json.access_token,
-    refreshToken:
-      typeof json.refresh_token === 'string' ? json.refresh_token : tokens.refreshToken,
+    refreshToken: typeof json.refresh_token === 'string' ? json.refresh_token : tokens.refreshToken,
     tokenType: typeof json.token_type === 'string' ? json.token_type : tokens.tokenType,
     expiresAt:
       typeof json.expires_in === 'number' ? Date.now() + json.expires_in * 1000 : tokens.expiresAt,
