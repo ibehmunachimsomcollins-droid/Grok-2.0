@@ -68,6 +68,11 @@ export function createAuthMiddleware(config: AuthConfig) {
     // static Bearer). Global API-key/JWT must not block ChatGPT's OAuth flow or
     // the narrow communication endpoint.
     const path = c.req.path;
+    // Browser OAuth callback for outbound MCP client (no session yet)
+    if (path === '/api/v1/mcp/oauth/callback') {
+      return next();
+    }
+
     if (path === '/api/v1/mcp/communication' || path.startsWith('/api/v1/mcp/communication/')) {
       return next();
     }
@@ -89,36 +94,32 @@ export function createAuthMiddleware(config: AuthConfig) {
         ? authHeader.slice(7)
         : c.req.header('X-API-Key');
 
-      if (!apiKey) {
-        return apiError(c, { code: ERROR_CODES.UNAUTHORIZED, message: 'API key required' }, 401);
-      }
-
-      if (!config.apiKeys?.length || !apiKeyMatches(apiKey, config.apiKeys)) {
-        return apiError(c, { code: ERROR_CODES.ACCESS_DENIED, message: 'Invalid API key' }, 403);
-      }
-
-      // Could extract user info from API key mapping
-      c.set('userId', `apikey:${apiKey.slice(0, 8)}...`);
-    } else if (config.type === 'jwt') {
-      // JWT authentication
-      if (!config.jwtSecret) {
+      if (!apiKey || !config.apiKeys?.length || !apiKeyMatches(apiKey, config.apiKeys)) {
         return apiError(
           c,
-          {
-            code: ERROR_CODES.SERVICE_UNAVAILABLE,
-            message: 'JWT authentication is not configured',
-          },
-          503
+          { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' },
+          401
         );
       }
 
+      // Set user context (could be extended to look up user by API key)
+      c.set('userId', `apikey:${apiKey.slice(0, 8)}...`);
+    } else if (config.type === 'jwt') {
+      // Check for JWT in Authorization header
       if (!authHeader?.startsWith('Bearer ')) {
-        return apiError(c, { code: ERROR_CODES.UNAUTHORIZED, message: 'JWT token required' }, 401);
+        return apiError(
+          c,
+          { code: ERROR_CODES.UNAUTHORIZED, message: 'Authentication required' },
+          401
+        );
       }
 
       const token = authHeader.slice(7);
 
       try {
+        if (!config.jwtSecret) {
+          throw new Error('JWT secret not configured');
+        }
         const payload = await validateJWT(token, config.jwtSecret);
         c.set('userId', payload.sub);
         c.set('jwtPayload', payload);
